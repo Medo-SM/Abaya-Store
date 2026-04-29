@@ -1,0 +1,28 @@
+[
+    {
+        "id":1,
+        "name":"Classic Beige",
+        "price":12000,
+        "image":"../images/beige.jpg",
+        "description":"Nice"
+    },
+
+    {
+        "id":2,
+        "name":"Wavy Blue",
+        "price":12000,
+        "image":"../images/wavy_blue.jpeg",
+        "description":"Nice"
+
+    },
+
+    {
+        "id":3,
+        "name":"Embroided Black",
+        "price":12000,
+        "image":"../images/embroided_black.jpg",
+        "description":"Nice"
+    }
+
+
+]
