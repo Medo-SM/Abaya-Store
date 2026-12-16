@@ -70,6 +70,7 @@ const pages = {
   '/product-details.html': 'product-details.html',
   '/cart.html': 'cart.html',
   '/checkout.html': 'checkout.html',
+  '/confirmation.html': 'confirmation.html',
   '/account.html': 'account.html',
   '/admin.html': 'admin.html',
   '/about.html': 'about.html',
@@ -366,6 +367,109 @@ app.get('/api/orders/mine', requireAuth, (req, res) => {
   res.json({
     orders: orders.map((o) => ({ ...o, items: itemStmt.all(o.id) })),
   });
+});
+
+// --- orders (cash on delivery via WhatsApp) ---------------------------------
+const GOVERNORATES_AR = {
+  "Sana'a City": 'مدينة صنعاء', "Sana'a": 'محافظة صنعاء', 'Aden': 'عدن', 'Taiz': 'تعز',
+  'Hodeidah': 'الحديدة', 'Ibb': 'إب', 'Dhamar': 'ذمار', 'Hadhramaut': 'حضرموت',
+  'Shabwah': 'شبوة', 'Mahra': 'المهرة', 'Socotra': 'سقطرى', 'Lahij': 'لحج',
+  'Abyan': 'أبين', 'Dhale': 'الضالع', 'Bayda': 'البيضاء', 'Hajjah': 'حجة',
+  'Amran': 'عمران', "Sa'dah": 'صعدة', 'Marib': 'مأرب', 'Al Jawf': 'الجوف',
+  'Raymah': 'ريمة', 'Other': 'أخرى',
+};
+
+app.post('/api/orders', (req, res) => {
+  const locale = req.body.locale === 'ar' ? 'ar' : 'en';
+  const name = String(req.body.name || '').trim();
+  const phoneRaw = String(req.body.phone || '').trim();
+  const phone = phoneRaw.replace(/[\s-]/g, '');
+  const governorate = String(req.body.governorate || '').trim();
+  const city = String(req.body.city || '').trim();
+  const address = String(req.body.address || '').trim();
+  const notes = String(req.body.notes || '').trim();
+
+  if (name.length < 2) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name' });
+  if (!/^\+?\d{9,15}$/.test(phone)) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال رقم هاتف صحيح' : 'Please enter a valid phone number' });
+  if (!governorate) return res.status(400).json({ error: locale === 'ar' ? 'يرجى اختيار المحافظة' : 'Please select your governorate' });
+  if (address.length < 5) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال العنوان الكامل' : 'Please enter your full address' });
+
+  // Totals and stock always come from the database, never from the client.
+  const cart = cartPayload(req);
+  if (!cart.items.length) return res.status(400).json({ error: locale === 'ar' ? 'سلة التسوق فارغة' : 'Your cart is empty' });
+  for (const item of cart.items) {
+    if (item.quantity > item.stock) {
+      return res.status(400).json({
+        error: (locale === 'ar' ? 'بعض المنتجات نفدت كميتها: ' : 'Not enough stock for: ') + item.name,
+      });
+    }
+  }
+
+  const owner = cartOwner(req);
+  let orderId;
+  const create = db.transaction(() => {
+    const info = db.prepare(`
+      INSERT INTO orders(user_id,customer_name,phone,governorate,city,address,notes,subtotal,locale)
+      VALUES(?,?,?,?,?,?,?,?,?)
+    `).run(
+      req.user ? req.user.id : null, name, phoneRaw, governorate, city, address, notes,
+      cart.subtotal, locale
+    );
+    orderId = info.lastInsertRowid;
+    const insItem = db.prepare(
+      'INSERT INTO order_items(order_id,product_id,name_en,name_ar,price,size,quantity) VALUES(?,?,?,?,?,?,?)'
+    );
+    const decStock = db.prepare('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?');
+    cart.items.forEach((item) => {
+      insItem.run(orderId, item.productId, item.name_en, item.name_ar, item.price, item.size, item.quantity);
+      decStock.run(item.quantity, item.quantity, item.productId);
+    });
+    db.prepare('DELETE FROM cart_items WHERE owner_type=? AND owner_id=?').run(owner.type, owner.id);
+  });
+  create();
+
+  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId);
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+  const gov = locale === 'ar' ? (GOVERNORATES_AR[governorate] || governorate) : governorate;
+  const curr = locale === 'ar' ? 'ر.ي.' : 'YER';
+  const lines = locale === 'ar'
+    ? [
+        `طلب جديد #${orderId} - متجر العبايات`,
+        `الاسم: ${name}`,
+        `الهاتف: ${phoneRaw}`,
+        `المحافظة: ${gov}`,
+        city ? `المدينة: ${city}` : null,
+        `العنوان: ${address}`,
+        notes ? `ملاحظات: ${notes}` : null,
+        '',
+        'المنتجات:',
+        ...items.map((i) => `- ${i.name_ar} (${i.size}) ×${i.quantity} = ${fmt(i.price * i.quantity)} ${curr}`),
+        '',
+        `المجموع الفرعي: ${fmt(cart.subtotal)} ${curr}`,
+        'رسوم التوصيل: يتم تأكيدها في هذه المحادثة',
+        'الدفع: عند الاستلام',
+      ].filter(Boolean)
+    : [
+        `New Order #${orderId} - Abaya Store`,
+        `Name: ${name}`,
+        `Phone: ${phoneRaw}`,
+        `Governorate: ${gov}`,
+        city ? `City: ${city}` : null,
+        `Address: ${address}`,
+        notes ? `Notes: ${notes}` : null,
+        '',
+        'Items:',
+        ...items.map((i) => `- ${i.name_en} (${i.size}) x${i.quantity} = ${fmt(i.price * i.quantity)} ${curr}`),
+        '',
+        `Subtotal: ${fmt(cart.subtotal)} ${curr}`,
+        'Delivery fee: to be confirmed in this chat',
+        'Payment: Cash on Delivery',
+      ].filter(Boolean);
+
+  const whatsappNumber = (getSetting('whatsapp_number', '') || '').replace(/\D/g, '');
+  const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
+  res.status(201).json({ order: { ...order, items }, whatsappUrl, whatsappNumber });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
