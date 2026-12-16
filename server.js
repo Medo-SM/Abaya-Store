@@ -192,7 +192,7 @@ app.get('/api/categories', (req, res) => {
 app.get('/api/settings', (req, res) => {
   res.json({
     whatsapp_number: (getSetting('whatsapp_number', '') || '').replace(/\D/g, ''),
-    whatsapp_placeholder: true,
+    whatsapp_placeholder: ((getSetting('whatsapp_number', '') || '').replace(/\D/g, '') === '967700000000'),
     shop_name: getSetting('shop_name', 'Abaya Store'),
     currency: 'YER',
   });

@@ -10,14 +10,14 @@ body{
 }
 .bbh-sans-bartle-regular {
   font-family: "BBH Sans Bartle", sans-serif;
-  font-weight: 20;
+  font-weight: 400;
   font-style: normal;
 }
 
 .navbar{
     display: flex;
     align-items: center;
-    padding: 20;
+    padding: 20px;
 }
 
 nav{
@@ -27,7 +27,7 @@ nav{
 
 nav ul{
     display: inline-block;
-    list-style-type: null;
+    list-style-type: none;
     
 }
 nav ul li{
@@ -159,9 +159,8 @@ h4{
     margin-top: 80px;
     padding:30px
 }
-.col-2 .offer img{
+.offer-img{
     padding: 50px;
-    float: left;
 }
 small{
     color :#755454;
@@ -178,7 +177,7 @@ small{
     padding: 40px 20px;
     box-shadow: 0 0 20px 0 rgba(0, 0, 0, 0.1);
     cursor: pointer;
-    transition: transform 0.5;
+    transition: transform 0.5s;
 }
 
 .testimonial .col-3 img{
@@ -837,6 +836,26 @@ body{
     background: #f8f0ee;
 }
 
+/* ----------------- about & contact ---------------------- */
+.about-page{
+    margin: 40px auto 70px;
+}
+.about-text{
+    max-width: 680px;
+    margin: 0 auto;
+    text-align: center;
+    color: #555;
+    line-height: 1.8;
+}
+.about-text p{
+    margin: 16px 0;
+    text-wrap: pretty;
+}
+.about-lead{
+    font-size: 20px;
+    color: #ac6060;
+}
+
 /* ----------------- admin panel ---------------------- */
 .admin-page{
     margin: 40px auto 70px;
@@ -944,4 +963,14 @@ body{
 html[dir="rtl"] .arrow{
     display: inline-block;
     transform: scaleX(-1);
+}
+
+/* Small screens: columns must be allowed to shrink (better-layout, 320px) */
+@media only screen and (max-width: 600px){
+    .col-2, .col-3, .col-4, .checkout-form-col, .checkout-summary-col{
+        min-width: 0;
+    }
+    .footer-col-1, .footer-col-2, .footer-col-3, .footer-col-4{
+        min-width: 0;
+    }
 }
