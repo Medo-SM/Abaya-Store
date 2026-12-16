@@ -548,3 +548,201 @@ html[lang="ar"] body{
     color: #888;
     margin-top: 6px;
 }
+
+/* ----------------- account page ---------------------- */
+.account-page{
+    padding: 50px 0;
+    background: radial-gradient(#fae5f4, #f8f8f8);
+}
+.form-container{
+    background: #fff;
+    width: 300px;
+    min-height: 400px;
+    max-width: 100%;
+    text-align: center;
+    padding: 20px 0;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 20px 0 rgba(0, 0, 0, 0.1);
+    margin: 0 auto;
+}
+.form-btn{
+    font-weight: bold;
+    padding: 0 10px;
+    color: #555;
+    text-align: center;
+}
+.form-tab{
+    background: none;
+    border: none;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    color: #555;
+    cursor: pointer;
+    padding: 6px 0;
+    min-height: 40px;
+    width: 100px;
+    text-align: center;
+}
+.form-container .form-btn hr{
+    border: none;
+    background: #ac6060;
+    width: 100px;
+    height: 3px;
+    margin-top: 8px;
+    transition: transform 0.4s;
+    transform: translateX(0px);
+    margin-inline-start: 50px;
+}
+.form-container form{
+    max-width: 300px;
+    padding: 0 20px;
+    position: absolute;
+    top: 130px;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    transition: transform 0.5s;
+}
+.form-container form input{
+    width: 100%;
+    height: 36px;
+    margin: 10px 0;
+    padding: 0 10px;
+    border: 1px solid #ccc;
+    font-family: inherit;
+}
+.form-container form .btn{
+    width: 100%;
+    border: none;
+    cursor: pointer;
+    margin: 12px 0;
+    font-family: inherit;
+    font-size: 16px;
+}
+.form-container form .btn:focus-visible{
+    outline: 2px solid #7e3c3c;
+    outline-offset: 2px;
+}
+#reg-form{
+    left: -300px;
+}
+html[dir="rtl"] #reg-form{
+    left: auto;
+    right: -300px;
+}
+.form-error{
+    color: #8a2f2c;
+    font-size: 13px;
+    min-height: 18px;
+    padding: 0 20px;
+    margin-top: 6px;
+}
+.profile-view{
+    text-align: center;
+    padding: 10px 20px;
+}
+.profile-view h3{
+    margin: 24px 0 10px;
+    color: #555;
+}
+.order-card{
+    text-align: start;
+    border: 1px solid #f3c9c3;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin: 10px 0;
+    color: #555;
+    font-size: 14px;
+    line-height: 1.6;
+    background: #fff;
+}
+
+/* ----------------- better-interface polish (same style, refined) ---------------------- */
+/* Typography (better-typography): readable measure, smoothing, tabular prices */
+body{
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+.col-2 h1, .title{
+    text-wrap: balance;
+}
+.col-4 p, .detail-price, .single-product input, #cart-count,
+.cart-page td, .shop-controls, .results-count{
+    font-variant-numeric: tabular-nums;
+}
+/* Accessibility (better-accessibility): visible focus everywhere, sr-only labels */
+:focus-visible{
+    outline: 2px solid #7e3c3c;
+    outline-offset: 2px;
+}
+.sr-only{
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+/* UI (better-ui): content images get a neutral inset outline, never a tinted fringe */
+.col-4 img, #ProductImg, .cart-page td img{
+    outline: 1px solid rgb(0 0 0 / 0.1);
+    outline-offset: -1px;
+}
+/* Buttons: comfortable targets + press feedback (better-accessibility / better-ui) */
+.btn{
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.lang-toggle{
+    min-height: 40px;
+}
+.menu-btn{
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-family: inherit;
+}
+.small-img-col{
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-family: inherit;
+}
+.small-img-col img{
+    width: 100%;
+    display: block;
+}
+@media (prefers-reduced-motion: no-preference){
+    .btn{
+        transition: background-color 0.15s ease-out, transform 0.15s ease-out;
+    }
+    .btn:active:not([disabled]){
+        transform: scale(0.96);
+    }
+}
+@media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{
+        transition: none !important;
+        animation: none !important;
+    }
+    .col-4:hover, .testimonial .col-3:hover{
+        transform: none;
+    }
+}
+/* Inputs at 16px on small screens prevent iOS focus zoom (better-typography) */
+@media only screen and (max-width: 600px){
+    input, select, textarea{
+        font-size: 16px;
+    }
+}

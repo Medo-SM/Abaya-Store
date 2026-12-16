@@ -68,7 +68,11 @@ window.Store = (function () {
     if (!items) return;
     if (!items.style.maxHeight) items.style.maxHeight = '0px';
     window.menutoggle = function () {
-      items.style.maxHeight = items.style.maxHeight === '0px' ? '200px' : '0px';
+      var open = items.style.maxHeight === '0px';
+      items.style.maxHeight = open ? '200px' : '0px';
+      document.querySelectorAll('.menu-btn').forEach(function (b) {
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
     };
   }
 

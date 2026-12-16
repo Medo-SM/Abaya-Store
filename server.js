@@ -1,6 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const { db, getSetting, seedProducts, seedAdmin } = require('./db');
 seedProducts();
 seedAdmin();
@@ -277,6 +278,94 @@ app.delete('/api/cart', (req, res) => {
   const owner = cartOwner(req);
   db.prepare('DELETE FROM cart_items WHERE owner_type=? AND owner_id=?').run(owner.type, owner.id);
   res.json(cartPayload(req));
+});
+
+// --- auth -------------------------------------------------------------------
+function publicUser(u) {
+  return u ? { id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role } : null;
+}
+function startSession(req, res, user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString().slice(0, 19).replace('T', ' ');
+  db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
+    .run(tokenHash(token), user.id, expires);
+  setCookie(res, 'as_session', token, 60 * 60 * 24 * 30);
+  req.user = user;
+}
+function mergeGuestCart(req) {
+  const rows = db.prepare(
+    "SELECT * FROM cart_items WHERE owner_type='guest' AND owner_id=?"
+  ).all(req.guestId);
+  const upsert = db.prepare(`
+    INSERT INTO cart_items(owner_type,owner_id,product_id,size,quantity) VALUES('user',?,?,?,?)
+    ON CONFLICT(owner_type,owner_id,product_id,size)
+    DO UPDATE SET quantity = MIN(quantity + excluded.quantity, 99)
+  `);
+  const tx = db.transaction(() => {
+    rows.forEach((r) => upsert.run(String(req.user.id), r.product_id, r.size, r.quantity));
+    db.prepare("DELETE FROM cart_items WHERE owner_type='guest' AND owner_id=?").run(req.guestId);
+  });
+  tx();
+}
+function requireAuth(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please log in' });
+  next();
+}
+function requireAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please log in' });
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
+  next();
+}
+
+app.post('/api/auth/register', (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const phone = String(req.body.phone || '').trim();
+  if (name.length < 2) return res.status(400).json({ error: 'Please enter your name' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email' });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  if (existing) return res.status(409).json({ error: 'An account with this email already exists' });
+  const info = db.prepare(
+    'INSERT INTO users(name,email,phone,password_hash) VALUES(?,?,?,?)'
+  ).run(name, email, phone, bcrypt.hashSync(password, 10));
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  startSession(req, res, user);
+  mergeGuestCart(req);
+  res.json({ user: publicUser(user), cart: cartPayload(req) });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  startSession(req, res, user);
+  mergeGuestCart(req);
+  res.json({ user: publicUser(user), cart: cartPayload(req) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const cookies = parseCookies(req);
+  if (cookies.as_session) {
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(cookies.as_session));
+  }
+  res.append('Set-Cookie', 'as_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  req.user = null;
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user) }));
+
+app.get('/api/orders/mine', requireAuth, (req, res) => {
+  const orders = db.prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
+  const itemStmt = db.prepare('SELECT * FROM order_items WHERE order_id = ?');
+  res.json({
+    orders: orders.map((o) => ({ ...o, items: itemStmt.all(o.id) })),
+  });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

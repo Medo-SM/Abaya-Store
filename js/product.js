@@ -14,7 +14,7 @@
     document.title = p.name + ' - Abaya Store';
     var gallery = galleryFor(p);
     var thumbs = gallery.map(function (src, i) {
-      return '<div class="small-img-col"><img src="' + src + '" class="small-img" alt=""></div>';
+      return '<button type="button" class="small-img-col" aria-label="View photo ' + (i + 1) + '"><img src="' + src + '" class="small-img" alt=""></button>';
     }).join('');
     var sizeOptions = p.sizes.map(function (s) {
       return '<option value="' + s + '"' + (s === 'M' ? ' selected' : '') + '>' + s + '</option>';

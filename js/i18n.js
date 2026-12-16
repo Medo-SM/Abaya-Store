@@ -248,6 +248,9 @@
     document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
       el.placeholder = t(el.getAttribute('data-i18n-ph'));
     });
+    document.querySelectorAll('[data-i18n-alt]').forEach(function (el) {
+      el.alt = t(el.getAttribute('data-i18n-alt'));
+    });
     document.querySelectorAll('.lang-toggle').forEach(function (btn) {
       btn.textContent = lang === 'ar' ? 'English' : 'العربية';
     });
