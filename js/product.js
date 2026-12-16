@@ -14,7 +14,7 @@
     document.title = p.name + ' - Abaya Store';
     var gallery = galleryFor(p);
     var thumbs = gallery.map(function (src, i) {
-      return '<button type="button" class="small-img-col" aria-label="View photo ' + (i + 1) + '"><img src="' + src + '" class="small-img" alt=""></button>';
+      return '<button type="button" class="small-img-col" aria-label="' + I18N.t('view_photo', { n: i + 1 }) + '"><img src="' + src + '" class="small-img" alt=""></button>';
     }).join('');
     var sizeOptions = p.sizes.map(function (s) {
       return '<option value="' + s + '"' + (s === 'M' ? ' selected' : '') + '>' + s + '</option>';
@@ -36,7 +36,7 @@
         stockHtml +
         '<select id="size-select" aria-label="' + I18N.t('select_size') + '">' + sizeOptions + '</select>' +
         '<input type="number" id="qty-input" value="1" min="1" max="' + Math.max(1, p.stock) + '" aria-label="' + I18N.t('quantity') + '">' +
-        '<button class="btn" id="add-btn"' + (p.stock > 0 ? '' : ' disabled') + '>' + I18N.t('add_to_cart') + ' &#8594;</button>' +
+        '<button class="btn" id="add-btn"' + (p.stock > 0 ? '' : ' disabled') + '>' + I18N.t('add_to_cart') + ' <span class="arrow">&#8594;</span></button>' +
         '<h3>' + I18N.t('product_details') + ' <i class="fa-solid fa-indent"></i></h3>' +
         '<p>' + Store.esc(p.description) + '</p>' +
       '</div>';

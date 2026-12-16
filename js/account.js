@@ -1,7 +1,12 @@
 // Account page: login/register toggle (tutorial style), profile + order history.
 (function () {
   var LoginForm, RegForm, Indicator, errEl;
-  var STATUS_LABELS = { new: 'New', confirmed: 'Confirmed', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' };
+  function fmtDate(v) {
+    var d = new Date(String(v).replace(' ', 'T') + 'Z');
+    if (isNaN(d)) return v;
+    var loc = I18N.getLang() === 'ar' ? 'ar-YE-u-nu-latn' : 'en-GB';
+    return new Intl.DateTimeFormat(loc, { dateStyle: 'medium' }).format(d);
+  }
 
   function showError(msg) { if (errEl) errEl.textContent = msg || ''; }
 
@@ -33,8 +38,8 @@
             return (ar ? i.name_ar : i.name_en) + ' (' + i.size + ') x' + i.quantity;
           }).join(', ');
           return '<div class="order-card"><strong>#' + o.id + '</strong> — ' +
-            (STATUS_LABELS[o.status] || o.status) + '<br>' + Store.esc(items) +
-            '<br>' + I18N.formatPrice(o.subtotal) + ' &middot; ' + Store.esc(o.created_at) + '</div>';
+            I18N.t('status_' + o.status) + '<br>' + Store.esc(items) +
+            '<br>' + I18N.formatPrice(o.subtotal) + ' &middot; ' + fmtDate(o.created_at) + '</div>';
         }).join('');
       })
       .catch(function () { box.innerHTML = '<p>' + I18N.t('no_orders') + '</p>'; });

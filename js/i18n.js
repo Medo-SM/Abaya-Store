@@ -38,6 +38,18 @@
       loading: 'Loading...',
       add_to_cart: 'Add To Cart',
       home: 'Home',
+      title_home: 'Abaya Store || Ecommerce Website',
+      title_products: 'All Products - Abaya Store',
+      title_product: 'Product Details - Abaya Store',
+      title_cart: 'Cart - Abaya Store',
+      title_checkout: 'Checkout - Abaya Store',
+      title_account: 'Account - Abaya Store',
+      title_confirmation: 'Order Confirmed - Abaya Store',
+      title_about: 'About Us - Abaya Store',
+      title_contact: 'Contact Us - Abaya Store',
+      title_admin: 'Admin Panel - Abaya Store',
+      status_new: 'New', status_confirmed: 'Confirmed', status_shipped: 'Shipped', status_delivered: 'Delivered', status_cancelled: 'Cancelled',
+      view_photo: 'View photo {n}',
       currency: 'YER',
       // product details
       select_size: 'Select Size',
@@ -151,6 +163,18 @@
       loading: 'جارٍ التحميل...',
       add_to_cart: 'أضيفي إلى السلة',
       home: 'الرئيسية',
+      title_home: 'متجر العبايات || موقع تسوق',
+      title_products: 'جميع المنتجات - متجر العبايات',
+      title_product: 'تفاصيل المنتج - متجر العبايات',
+      title_cart: 'سلة التسوق - متجر العبايات',
+      title_checkout: 'إتمام الطلب - متجر العبايات',
+      title_account: 'حسابي - متجر العبايات',
+      title_confirmation: 'تم تأكيد الطلب - متجر العبايات',
+      title_about: 'من نحن - متجر العبايات',
+      title_contact: 'تواصل معنا - متجر العبايات',
+      title_admin: 'لوحة التحكم - متجر العبايات',
+      status_new: 'جديد', status_confirmed: 'تم التأكيد', status_shipped: 'تم الشحن', status_delivered: 'تم التوصيل', status_cancelled: 'ملغي',
+      view_photo: 'عرض الصورة {n}',
       currency: 'ر.ي.',
       select_size: 'اختاري المقاس',
       quantity: 'الكمية',
@@ -254,7 +278,8 @@
     document.querySelectorAll('.lang-toggle').forEach(function (btn) {
       btn.textContent = lang === 'ar' ? 'English' : 'العربية';
     });
-    document.title = document.title; // no-op, keeps title stable across toggles
+    var titleEl = document.querySelector('[data-i18n-title]');
+    if (titleEl) document.title = t(titleEl.getAttribute('data-i18n-title'));
   }
   function setLang(lang) {
     try { localStorage.setItem('as_lang', lang); } catch (e) {}
