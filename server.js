@@ -1,5 +1,8 @@
 const path = require('path');
 const express = require('express');
+const { seedProducts, seedAdmin } = require('./db');
+seedProducts();
+seedAdmin();
 
 const app = express();
 const ROOT = __dirname;
