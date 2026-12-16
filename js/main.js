@@ -1,22 +1,20 @@
-fetch('../data/products.json')
-  .then((res) => res.json())
-  .then(products => {
-    window.products = products;
- 
-    const container = document.getElementById("product-list");
-    
-    products.forEach((product) => {
-   
-      const productCard =`
-      
-        <div class="product-card">
-          <img src="${product.image}" alt="${product.name}" class="product-img">
-          <h3>${product.name}</h3>
-          <p>${product.description}</p>
-          <span>${product.price}</span>
-          <button onclick="addToCart(${product.id})">Add To Cart</button>
-        </div>
-      `;
-      container.innerHTML += productCard
-    });
-  });
+// Home page: render Featured and Latest products from the API.
+(function () {
+  function renderInto(id, query) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    Store.api('/api/products?' + query + '&perPage=4&' + Store.langQuery())
+      .then(function (data) {
+        el.innerHTML = data.products.map(Store.productCard).join('');
+      })
+      .catch(function () {
+        el.innerHTML = '<p class="no-results">' + I18N.t('no_products') + '</p>';
+      });
+  }
+  function render() {
+    renderInto('featured-products', 'featured=1&sort=featured');
+    renderInto('latest-products', 'latest=1&sort=latest');
+  }
+  document.addEventListener('DOMContentLoaded', render);
+  document.addEventListener('langchange', render);
+})();

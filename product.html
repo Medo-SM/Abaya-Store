@@ -11,9 +11,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.6.0/css/fontawesome.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=BBH+Sans+Bartle&family=Figtree:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=BBH+Sans+Bartle&family=Figtree:ital,wght@0,300..900;1,300..900&family=Noto+Kufi+Arabic:wght@400..800&display=swap" rel="stylesheet">
 
 </head>
 <body>
@@ -21,194 +19,46 @@
     <div class="container">
         <div class="navbar">
             <div class="logo">
-                <img src="images/Logo2.svg" width="200px">
+                <a href="index.html"><img src="images/Logo2.svg" width="200px" alt="Abaya Store"></a>
             </div>
             <nav>
                 <ul id="MenuItems">
-                    <li><a href="">Home</a></li>
-                    <li><a href="">Products</a></li>
-                    <li><a href="">About</a></li>
-                    <li><a href="">Contact</a></li>
-                    <li><a href="">Account</a></li>
+                    <li><a href="index.html" data-i18n="nav_home">Home</a></li>
+                    <li><a href="product.html" data-i18n="nav_products">Products</a></li>
+                    <li><a href="about.html" data-i18n="nav_about">About</a></li>
+                    <li><a href="contact.html" data-i18n="nav_contact">Contact</a></li>
+                    <li><a href="account.html" data-i18n="nav_account">Account</a></li>
                 </ul>
             </nav>
-            <img src="images/cartIcon.png" width="30px" height="30px">
-            <img src="images/menu.png" class="menu-icon" onclick="menutoggle()">
+            <button type="button" class="lang-toggle">العربية</button>
+            <a class="cart-wrap" href="cart.html"><img src="images/cartIcon.png" width="30px" height="30px" alt="Cart"><span id="cart-count">0</span></a>
+            <img src="images/menu.png" class="menu-icon" onclick="menutoggle()" alt="Menu">
         </div>
 
     </div>
 
 <div class="small-container">
-    
+
     <div class="row row-2">
-        <h2>All Products</h2>
-        <select>
-            <option>Default Sorting</option>
-            <option>Sort by Price</option>
-            <option>Sort by popularity</option>
-            <option>Sort by Rating</option>
-            <option>Sort by Sale</option>
-        </select>
-    </div>
-
-    <div class="row">
-        <div class="col-4">
-            <img src="images/Products/prod1.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod2.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod3.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod4.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-4">
-            <img src="images/Products/prod5.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod6.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod7.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod8.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-    </div>    
-    <div class="row">
-        <div class="col-4">
-            <img src="images/Products/prod5.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod6.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod7.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-                <i class="fa-regular fa-star"></i>
-            </div>
-            <p>$50.00</p>
-        </div>
-        <div class="col-4">
-            <img src="images/Products/prod8.jpg" >
-            <h4>Denim Blue Over White Abaya</h4>
-            <div class="rating">
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star"></i>
-                <i class="fa-solid fa-star-half-stroke"></i>
-            </div>
-            <p>$50.00</p>
+        <h2 data-i18n="all_products">All Products</h2>
+        <div class="shop-controls">
+            <input type="search" id="search-input" data-i18n-ph="search_ph" placeholder="Search abayas...">
+            <select id="category-select" aria-label="Category"></select>
+            <select id="sort-select" aria-label="Sort">
+                <option value="default" data-i18n="sort_default">Default Sorting</option>
+                <option value="price-asc" data-i18n="sort_price_asc">Sort by Price: Low to High</option>
+                <option value="price-desc" data-i18n="sort_price_desc">Sort by Price: High to Low</option>
+                <option value="popularity" data-i18n="sort_popularity">Sort by popularity</option>
+                <option value="rating" data-i18n="sort_rating">Sort by Rating</option>
+                <option value="sale" data-i18n="sort_sale">Sort by Sale</option>
+            </select>
         </div>
     </div>
 
-    <div class="page-btn">
-        <span>1</span>
-        <span>2</span>
-        <span>3</span>
-        <span>4</span>
-        <span>&#8594;</span>
-    </div>
+    <p class="results-count" id="results-count"></p>
+    <div class="row" id="product-grid"></div>
+
+    <div class="page-btn" id="pagination"></div>
 </div>
 
 
@@ -219,8 +69,8 @@
     <div class="container">
         <div class="row">
             <div class="footer-col-1">
-                <h3>Download Our App</h3>
-                <p>Download App for Android and ios mobile phone</p>
+                <h3 data-i18n="footer_download">Download Our App</h3>
+                <p data-i18n="footer_download_sub">Download App for Android and ios mobile phone</p>
                 <div class="app-logo">
                     <img src="images/play store.png">
                     <img src="images/app-store.png">
@@ -228,18 +78,18 @@
             </div>
             <div class="footer-col-2">
                 <img src="images/logo3.svg">
-                <p>Empowering elegance - crafting timeless abayas that blend tradition with modern style</p>
+                <p data-i18n="footer_about">Empowering elegance - crafting timeless abayas that blend tradition with modern style</p>
             </div>
             <div class="footer-col-3">
-                <h3>Useful Links</h3>
+                <h3 data-i18n="footer_links">Useful Links</h3>
                 <ul>
-                    <li>Coupons</li>
-                    <li>Blog Post</li>
-                    <li>Return Policy</li>
+                    <li><a href="product.html?sort=sale" data-i18n="footer_coupons">Coupons</a></li>
+                    <li><a href="about.html" data-i18n="footer_blog">Blog Post</a></li>
+                    <li><a href="contact.html" data-i18n="footer_return">Return Policy</a></li>
                 </ul>
             </div>
             <div class="footer-col-4">
-                <h3>Follow us</h3>
+                <h3 data-i18n="footer_follow">Follow us</h3>
                 <ul>
                     <li>Facebook</li>
                     <li>X</li>
@@ -248,23 +98,12 @@
             </div>
         </div>
         <hr>
-        <p class="Copyright">Copyright 2025 - Mohammed Alsmawi</p>
+        <p class="Copyright" data-i18n="footer_rights" data-i18n-vars='{"year": 2025}'>Copyright 2025 - Mohammed Alsmawi</p>
     </div>
   </div>
 
-<!--   ---------------js for toggle menu----------------------------- -->
-   <script>
-    var MenuItems = document.getElementById("MenuItems");
-    MenuItems.style.maxHeight = "0px";
-
-    function menutoggle(){
-        if(MenuItems.style.maxHeight == "0px"){
-            MenuItems.style.maxHeight = "200px";
-        }
-        else{
-            MenuItems.style.maxHeight = "0px";
-        }
-    }
-   </script>
+   <script src="js/i18n.js"></script>
+   <script src="js/store.js"></script>
+   <script src="js/products.js"></script>
 </body>
 </html>

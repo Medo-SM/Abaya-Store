@@ -353,3 +353,84 @@ select:focus{
         flex-basis: 100%;
     } 
 }
+
+/* ----------------- storefront additions (products, cart badge, language) ---------------------- */
+.col-4 a{
+    color: inherit;
+}
+.price-old{
+    color: #999;
+    text-decoration: line-through;
+    margin-right: 6px;
+}
+.cart-wrap{
+    position: relative;
+    display: inline-block;
+}
+#cart-count{
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    background: #ac6060;
+    color: #fff;
+    font-size: 11px;
+    min-width: 18px;
+    height: 18px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 50%;
+    display: none;
+}
+.lang-toggle{
+    background: none;
+    border: 1px solid #ac6060;
+    color: #ac6060;
+    padding: 4px 12px;
+    margin-left: 16px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    transition: background 0.3s, color 0.3s;
+    vertical-align: middle;
+}
+.lang-toggle:hover{
+    background: #ac6060;
+    color: #fff;
+}
+.shop-controls{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+.shop-controls input[type="search"], .shop-controls select{
+    font-family: inherit;
+}
+.shop-controls input[type="search"]{
+    border: 1px solid #f3c9c3;
+    padding: 5px 10px;
+    min-width: 200px;
+}
+.shop-controls input[type="search"]:focus{
+    outline: none;
+}
+.results-count{
+    color: #777;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+.no-results{
+    text-align: center;
+    color: #777;
+    padding: 60px 0;
+    width: 100%;
+}
+.page-btn span.active{
+    background: #ac6060;
+    color: #fff;
+    border-color: #ac6060;
+}
+html[lang="ar"] body{
+    font-family: 'Noto Kufi Arabic', 'Figtree', sans-serif;
+}
