@@ -1,2 +1,9 @@
 
 .vscode/
+node_modules/
+.env
+data/shop.db
+data/shop.db-journal
+data/shop.db-wal
+data/shop.db-shm
+images/uploads/
