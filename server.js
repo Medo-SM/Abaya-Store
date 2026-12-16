@@ -1,4 +1,5 @@
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const { db, getSetting, seedProducts, seedAdmin } = require('./db');
 seedProducts();
@@ -11,6 +12,49 @@ const HOST = process.env.HOST || '127.0.0.1';
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// --- cookies, guest identity, sessions -------------------------------------
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+function setCookie(res, name, value, maxAgeSec) {
+  res.append('Set-Cookie',
+    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`);
+}
+function tokenHash(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+app.use((req, res, next) => {
+  const cookies = parseCookies(req);
+  let guestId = cookies.as_guest;
+  if (!guestId) {
+    guestId = crypto.randomUUID();
+    setCookie(res, 'as_guest', guestId, 60 * 60 * 24 * 30);
+  }
+  req.guestId = guestId;
+  req.user = null;
+  const token = cookies.as_session;
+  if (token) {
+    const row = db.prepare(`
+      SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+    `).get(tokenHash(token));
+    if (row) req.user = row;
+  }
+  next();
+});
+
+function cartOwner(req) {
+  return req.user
+    ? { type: 'user', id: String(req.user.id) }
+    : { type: 'guest', id: req.guestId };
+}
 
 // Static assets only (never expose data/, server files, or the database)
 app.use('/css', express.static(path.join(ROOT, 'css')));
@@ -148,6 +192,91 @@ app.get('/api/settings', (req, res) => {
     shop_name: getSetting('shop_name', 'Abaya Store'),
     currency: 'YER',
   });
+});
+
+// --- cart -------------------------------------------------------------------
+function cartPayload(req) {
+  const owner = cartOwner(req);
+  const lang = langOf(req);
+  const rows = db.prepare(`
+    SELECT ci.id AS cart_id, ci.size, ci.quantity, p.*
+    FROM cart_items ci JOIN products p ON p.id = ci.product_id
+    WHERE ci.owner_type = ? AND ci.owner_id = ?
+    ORDER BY ci.id ASC
+  `).all(owner.type, owner.id);
+  const items = rows.map((r) => {
+    const p = localizeProduct(r, lang);
+    return {
+      cartId: r.cart_id, productId: r.id, name: p.name, name_en: p.name_en, name_ar: p.name_ar,
+      image: p.image, price: r.price, size: r.size, quantity: r.quantity,
+      lineTotal: r.price * r.quantity, stock: r.stock,
+    };
+  });
+  return {
+    items,
+    subtotal: items.reduce((s, i) => s + i.lineTotal, 0),
+    count: items.reduce((s, i) => s + i.quantity, 0),
+  };
+}
+
+app.get('/api/cart', (req, res) => res.json(cartPayload(req)));
+app.get('/api/cart/count', (req, res) => res.json({ count: cartPayload(req).count }));
+
+app.post('/api/cart', (req, res) => {
+  const productId = parseInt(req.body.productId, 10);
+  const size = String(req.body.size || 'M').toUpperCase();
+  const quantity = parseInt(req.body.quantity, 10);
+  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+  if (!product) return res.status(404).json({ error: 'Product not found' });
+  if (!SIZES.includes(size)) return res.status(400).json({ error: 'Invalid size' });
+  if (Number.isNaN(quantity) || quantity < 1 || quantity > 99) return res.status(400).json({ error: 'Invalid quantity' });
+  if (product.stock < 1) return res.status(400).json({ error: 'Out of stock' });
+  const owner = cartOwner(req);
+  const existing = db.prepare(
+    'SELECT * FROM cart_items WHERE owner_type=? AND owner_id=? AND product_id=? AND size=?'
+  ).get(owner.type, owner.id, productId, size);
+  const newQty = Math.min(product.stock, (existing ? existing.quantity : 0) + quantity);
+  if (existing) {
+    db.prepare('UPDATE cart_items SET quantity=? WHERE id=?').run(newQty, existing.id);
+  } else {
+    db.prepare(
+      'INSERT INTO cart_items(owner_type,owner_id,product_id,size,quantity) VALUES(?,?,?,?,?)'
+    ).run(owner.type, owner.id, productId, size, newQty);
+  }
+  res.json(cartPayload(req));
+});
+
+app.patch('/api/cart/items/:id', (req, res) => {
+  const owner = cartOwner(req);
+  const item = db.prepare(
+    'SELECT ci.*, p.stock FROM cart_items ci JOIN products p ON p.id=ci.product_id WHERE ci.id=? AND ci.owner_type=? AND ci.owner_id=?'
+  ).get(parseInt(req.params.id, 10), owner.type, owner.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  const quantity = parseInt(req.body.quantity, 10);
+  if (Number.isNaN(quantity) || quantity < 0 || quantity > 99) {
+    return res.status(400).json({ error: 'Invalid quantity' });
+  }
+  if (quantity === 0) {
+    db.prepare('DELETE FROM cart_items WHERE id=?').run(item.id);
+  } else {
+    db.prepare('UPDATE cart_items SET quantity=? WHERE id=?').run(Math.min(item.stock, quantity), item.id);
+  }
+  res.json(cartPayload(req));
+});
+
+app.delete('/api/cart/items/:id', (req, res) => {
+  const owner = cartOwner(req);
+  const info = db.prepare(
+    'DELETE FROM cart_items WHERE id=? AND owner_type=? AND owner_id=?'
+  ).run(parseInt(req.params.id, 10), owner.type, owner.id);
+  if (!info.changes) return res.status(404).json({ error: 'Item not found' });
+  res.json(cartPayload(req));
+});
+
+app.delete('/api/cart', (req, res) => {
+  const owner = cartOwner(req);
+  db.prepare('DELETE FROM cart_items WHERE owner_type=? AND owner_id=?').run(owner.type, owner.id);
+  res.json(cartPayload(req));
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

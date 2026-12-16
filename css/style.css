@@ -434,3 +434,117 @@ select:focus{
 html[lang="ar"] body{
     font-family: 'Noto Kufi Arabic', 'Figtree', sans-serif;
 }
+
+/* ----------------- single product details ---------------------- */
+.single-product{
+    margin-top: 40px;
+}
+.single-product .col-2 img{
+    padding: 0;
+}
+.single-product .col-2{
+    padding: 20px;
+}
+.small-img-row{
+    display: flex;
+    justify-content: space-between;
+}
+.small-img-col{
+    flex-basis: 32%;
+    cursor: pointer;
+}
+.single-product h1{
+    font-size: 34px;
+    line-height: 42px;
+    margin: 12px 0 8px;
+}
+.single-product select{
+    display: block;
+    padding: 8px 10px;
+    margin-top: 18px;
+    margin-bottom: 10px;
+}
+.single-product input{
+    width: 52px;
+    height: 38px;
+    padding-left: 8px;
+    font-size: 16px;
+    border: 1px solid #f3c9c3;
+    font-family: inherit;
+}
+.single-product input:focus, .single-product select:focus{
+    outline: none;
+}
+.single-product .detail-price{
+    font-size: 20px;
+    color: #555;
+    margin: 10px 0;
+}
+.single-product h3{
+    margin-top: 22px;
+    color: #555;
+}
+.in-stock{ color: #5a8a5a; }
+.out-of-stock{ color: #ac6060; }
+#add-btn[disabled]{
+    background: #bbb;
+    cursor: not-allowed;
+}
+
+/* ----------------- cart page ---------------------- */
+.cart-page{
+    margin: 60px auto;
+}
+.cart-page table{
+    width: 100%;
+    border-collapse: collapse;
+}
+.cart-info{
+    display: flex;
+    flex-wrap: wrap;
+}
+.cart-page th{
+    text-align: left;
+    padding: 5px;
+    color: #fff;
+    background: #ac6060;
+    font-weight: normal;
+}
+.cart-page td{
+    padding: 10px 5px;
+}
+.cart-page td input{
+    width: 44px;
+    height: 30px;
+    padding: 5px;
+    border: 1px solid #f3c9c3;
+    font-family: inherit;
+}
+.cart-page td input:focus{
+    outline: none;
+}
+.cart-page td a{
+    color: #ac6060;
+    font-size: 12px;
+}
+.cart-page td img{
+    width: 80px;
+    height: 80px;
+    margin-right: 10px;
+}
+.total-price{
+    display: flex;
+    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+}
+.total-price table{
+    border-top: 3px solid #ac6060;
+    width: 100%;
+    max-width: 380px;
+}
+.cart-note{
+    font-size: 12px;
+    color: #888;
+    margin-top: 6px;
+}
