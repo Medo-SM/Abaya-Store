@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n-title="title_admin">Admin Panel - Abaya Store</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=TASA+Explorer:wght@400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.6.0/css/fontawesome.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=BBH+Sans+Bartle&family=Figtree:ital,wght@0,300..900;1,300..900&family=Noto+Kufi+Arabic:wght@400..800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div class="container">
+        <div class="navbar">
+            <div class="logo">
+                <a href="index.html"><img src="images/Logo2.svg" width="200px" alt="Abaya Store"></a>
+            </div>
+            <nav>
+                <ul id="MenuItems">
+                    <li><a href="index.html" data-i18n="nav_home">Home</a></li>
+                    <li><a href="product.html" data-i18n="nav_products">Products</a></li>
+                    <li><a href="about.html" data-i18n="nav_about">About</a></li>
+                    <li><a href="contact.html" data-i18n="nav_contact">Contact</a></li>
+                    <li><a href="account.html" data-i18n="nav_account">Account</a></li>
+                </ul>
+            </nav>
+            <button type="button" class="lang-toggle" aria-label="Switch language / تبديل اللغة">العربية</button>
+            <a class="cart-wrap" href="cart.html"><img src="images/cartIcon.png" width="30px" height="30px" alt="Cart"><span id="cart-count">0</span></a>
+            <button type="button" class="menu-icon menu-btn" onclick="menutoggle()" aria-label="Toggle menu" aria-expanded="false"><img src="images/menu.png" alt=""></button>
+        </div>
+    </div>
+
+<!------------------------------ admin panel ------------------------------>
+<div class="small-container admin-page">
+    <h2 class="title" data-i18n="admin_title">Admin Panel</h2>
+    <div id="admin-content">
+        <p class="no-results" data-i18n="loading">Loading...</p>
+    </div>
+</div>
+
+  <!-- ----------------------------footer------------------------ -->
+  <div class="footer">
+    <div class="container">
+        <div class="row">
+            <div class="footer-col-1">
+                <h3 data-i18n="footer_download">Download Our App</h3>
+                <p data-i18n="footer_download_sub">Download App for Android and ios mobile phone</p>
+                <div class="app-logo">
+                    <img src="images/play store.png">
+                    <img src="images/app-store.png">
+                </div>
+            </div>
+            <div class="footer-col-2">
+                <img src="images/logo3.svg">
+                <p data-i18n="footer_about">Empowering elegance - crafting timeless abayas that blend tradition with modern style</p>
+            </div>
+            <div class="footer-col-3">
+                <h3 data-i18n="footer_links">Useful Links</h3>
+                <ul>
+                    <li><a href="product.html?sort=sale" data-i18n="footer_coupons">Coupons</a></li>
+                    <li><a href="about.html" data-i18n="footer_blog">Blog Post</a></li>
+                    <li><a href="contact.html" data-i18n="footer_return">Return Policy</a></li>
+                </ul>
+            </div>
+            <div class="footer-col-4">
+                <h3 data-i18n="footer_follow">Follow us</h3>
+                <ul>
+                    <li>Facebook</li>
+                    <li>X</li>
+                    <li>Instagram</li>
+                </ul>
+            </div>
+        </div>
+        <hr>
+        <p class="Copyright" data-i18n="footer_rights" data-i18n-vars='{"year": 2025}'>Copyright 2025 - Mohammed Alsmawi</p>
+    </div>
+  </div>
+
+   <script src="js/i18n.js"></script>
+   <script src="js/store.js"></script>
+   <script src="js/admin.js"></script>
+</body>
+</html>

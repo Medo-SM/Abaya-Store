@@ -837,6 +837,103 @@ body{
     background: #f8f0ee;
 }
 
+/* ----------------- admin panel ---------------------- */
+.admin-page{
+    margin: 40px auto 70px;
+}
+.admin-tabs{
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+.admin-tab{
+    background: #fff;
+    border: 1px solid #ac6060;
+    color: #ac6060;
+    padding: 8px 22px;
+    min-height: 44px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 15px;
+}
+.admin-tab.active{
+    background: #ac6060;
+    color: #fff;
+}
+.admin-toolbar{
+    margin-bottom: 16px;
+}
+.admin-form{
+    max-width: 560px;
+    margin-bottom: 30px;
+}
+.admin-form label{
+    display: block;
+    color: #555;
+    font-size: 14px;
+    margin-top: 12px;
+    margin-bottom: 4px;
+}
+.admin-form label.check-label{
+    display: block;
+}
+.admin-form input, .admin-form select, .admin-form textarea{
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #ccc;
+    font-family: inherit;
+    font-size: 16px;
+}
+.admin-form input[type="checkbox"]{
+    width: auto;
+}
+.admin-form input:focus, .admin-form select:focus, .admin-form textarea:focus{
+    outline: 2px solid #7e3c3c;
+    outline-offset: 1px;
+    border-color: #ac6060;
+}
+.table-scroll{
+    overflow-x: auto;
+}
+.admin-page table{
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 560px;
+}
+.admin-page th{
+    text-align: start;
+    padding: 8px;
+    color: #fff;
+    background: #ac6060;
+    font-weight: normal;
+}
+.admin-page td{
+    padding: 8px;
+    border-bottom: 1px solid #f0e2e0;
+    color: #555;
+    vertical-align: top;
+}
+.btn-small{
+    padding: 6px 14px;
+    min-height: 38px;
+    margin: 2px 0;
+    font-size: 13px;
+}
+.btn-danger{
+    background: #8a2f2c;
+}
+.btn-danger:hover{
+    background: #6e2421;
+}
+.admin-order select{
+    font-family: inherit;
+    padding: 4px 8px;
+    border: 1px solid #f3c9c3;
+    margin-inline-start: 6px;
+}
+
 /* Inputs at 16px on small screens prevent iOS focus zoom (better-typography) */
 @media only screen and (max-width: 600px){
     input, select, textarea{

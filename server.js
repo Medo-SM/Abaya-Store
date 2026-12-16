@@ -2,7 +2,9 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { db, getSetting, seedProducts, seedAdmin } = require('./db');
+const multer = require('multer');
+const fs = require('fs');
+const { db, getSetting, setSetting, seedProducts, seedAdmin } = require('./db');
 seedProducts();
 seedAdmin();
 
@@ -470,6 +472,134 @@ app.post('/api/orders', (req, res) => {
   const whatsappNumber = (getSetting('whatsapp_number', '') || '').replace(/\D/g, '');
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
   res.status(201).json({ order: { ...order, items }, whatsappUrl, whatsappNumber });
+});
+
+// --- admin ------------------------------------------------------------------
+const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
+const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+const uploadDir = path.join(__dirname, 'images', 'uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: uploadDir,
+    filename: (req, file, cb) => {
+      const safe = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '-').toLowerCase();
+      cb(null, Date.now() + '-' + safe);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Please upload an image file'));
+  },
+});
+
+function validateProduct(body, existing) {
+  const p = { ...(existing || {}), ...body };
+  const name_en = String(p.name_en || '').trim();
+  const name_ar = String(p.name_ar || '').trim();
+  const price = parseInt(p.price, 10);
+  const compareAt = p.compare_at === '' || p.compare_at == null ? null : parseInt(p.compare_at, 10);
+  const rating = parseFloat(p.rating);
+  const stock = parseInt(p.stock, 10);
+  const image = String(p.image || '').trim();
+  if (name_en.length < 2 || name_ar.length < 2) return { error: 'Both English and Arabic names are required' };
+  if (!Number.isInteger(price) || price <= 0) return { error: 'Price must be a positive amount in YER' };
+  if (compareAt != null && (!Number.isInteger(compareAt) || compareAt <= 0)) return { error: 'Compare-at price must be a positive amount' };
+  if (Number.isNaN(rating) || rating < 0 || rating > 5) return { error: 'Rating must be between 0 and 5' };
+  if (!Number.isInteger(stock) || stock < 0) return { error: 'Stock must be 0 or more' };
+  if (!CATEGORIES.includes(p.category)) return { error: 'Invalid category' };
+  if (!image || image.includes('..')) return { error: 'A valid product image is required' };
+  return {
+    value: {
+      name_en, name_ar,
+      description_en: String(p.description_en || ''),
+      description_ar: String(p.description_ar || ''),
+      price, compare_at: compareAt, rating,
+      reviews: parseInt(p.reviews, 10) || 0,
+      category: p.category, image, stock,
+      featured: p.featured ? 1 : 0, latest: p.latest ? 1 : 0,
+    },
+  };
+}
+
+app.post('/api/admin/upload', requireAdmin, upload.single('image'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Please choose an image to upload' });
+  res.json({ image: 'images/uploads/' + req.file.filename });
+});
+app.use('/api/admin', (err, req, res, next) => {
+  if (err) return res.status(400).json({ error: err.message });
+  next();
+});
+
+app.post('/api/admin/products', requireAdmin, (req, res) => {
+  const { value, error } = validateProduct(req.body);
+  if (error) return res.status(400).json({ error });
+  const info = db.prepare(`
+    INSERT INTO products(name_en,name_ar,description_en,description_ar,price,compare_at,rating,reviews,category,image,stock,featured,latest)
+    VALUES(@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@rating,@reviews,@category,@image,@stock,@featured,@latest)
+  `).run(value);
+  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ product: localizeProduct(row, 'en') });
+});
+
+app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
+  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(parseInt(req.params.id, 10));
+  if (!existing) return res.status(404).json({ error: 'Product not found' });
+  const { value, error } = validateProduct(req.body, existing);
+  if (error) return res.status(400).json({ error });
+  db.prepare(`
+    UPDATE products SET name_en=@name_en,name_ar=@name_ar,description_en=@description_en,description_ar=@description_ar,
+    price=@price,compare_at=@compare_at,rating=@rating,reviews=@reviews,category=@category,image=@image,stock=@stock,featured=@featured,latest=@latest
+    WHERE id=@id
+  `).run({ ...value, id: existing.id });
+  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id);
+  res.json({ product: localizeProduct(row, 'en') });
+});
+
+app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+  const info = db.prepare('DELETE FROM products WHERE id = ?').run(parseInt(req.params.id, 10));
+  if (!info.changes) return res.status(404).json({ error: 'Product not found' });
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/orders', requireAdmin, (req, res) => {
+  const where = req.query.status && ORDER_STATUSES.includes(req.query.status)
+    ? 'WHERE status = ?' : '';
+  const orders = where
+    ? db.prepare(`SELECT * FROM orders ${where} ORDER BY id DESC`).all(req.query.status)
+    : db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
+  const itemStmt = db.prepare('SELECT * FROM order_items WHERE order_id = ?');
+  res.json({ orders: orders.map((o) => ({ ...o, items: itemStmt.all(o.id) })) });
+});
+
+app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
+  const status = String(req.body.status || '');
+  if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' });
+  const info = db.prepare('UPDATE orders SET status = ? WHERE id = ?')
+    .run(status, parseInt(req.params.id, 10));
+  if (!info.changes) return res.status(404).json({ error: 'Order not found' });
+  res.json({ order: db.prepare('SELECT * FROM orders WHERE id = ?').get(parseInt(req.params.id, 10)) });
+});
+
+app.get('/api/admin/settings', requireAdmin, (req, res) => {
+  res.json({
+    whatsapp_number: getSetting('whatsapp_number', ''),
+    shop_name: getSetting('shop_name', 'Abaya Store'),
+  });
+});
+
+app.put('/api/admin/settings', requireAdmin, (req, res) => {
+  const number = String(req.body.whatsapp_number || '').replace(/\D/g, '');
+  if (number && (number.length < 9 || number.length > 15)) {
+    return res.status(400).json({ error: 'WhatsApp number must be 9-15 digits (country code + number)' });
+  }
+  if (number) setSetting('whatsapp_number', number);
+  if (req.body.shop_name) setSetting('shop_name', String(req.body.shop_name).trim());
+  res.json({
+    whatsapp_number: getSetting('whatsapp_number', ''),
+    shop_name: getSetting('shop_name', 'Abaya Store'),
+  });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
