@@ -1,95 +1,455 @@
 # Abaya Store
 
-A complete e-commerce website for abayas — bilingual (English/Arabic with RTL),
-cash-on-delivery ordering via WhatsApp, and a built-in admin panel.
-Built in the same style as the original static site (dusty-rose `#ac6060`,
-`.btn` pills, `col-2/3/4` grid, radial-gradient header) on a small Node.js backend.
+A bilingual (English / Arabic with RTL) abaya shop with a cash-on-delivery
+checkout, WhatsApp order handoff, customer accounts and a built-in admin panel.
 
-## Run it
+The storefront is plain HTML/CSS/JavaScript. The backend is Node.js + Express
+with a single SQLite database, so there is no build step and no separate
+database server to maintain.
+
+**Stack:** Node.js 18+, Express, better-sqlite3, bcryptjs, multer
+
+---
+
+## Quick start
 
 ```bash
 npm install
-npm start          # http://127.0.0.1:3000
+npm start
 ```
 
-Requires Node.js 18+. No build step and no separate database server:
-data lives in a single SQLite file (`data/shop.db`, created on first run
-and seeded automatically with the 8-product catalogue).
+Open **http://127.0.0.1:3000**.
 
-Configuration is via environment variables — see `.env.example`. The most
-important ones:
+On first run the server creates `data/shop.db` and seeds:
+
+- the 8-product catalogue from `data/products.json`
+- the first admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
+- the shop settings (`shop_name`, `whatsapp_number`)
+
+There is no build step. Edit HTML, CSS or JS and reload the page.
+
+### Default admin login
+
+| Field | Default |
+|---|---|
+| Admin page | `/admin.html` (sign in through `/account.html` first) |
+| Email | `admin@abayastore.local` |
+| Password | `admin123` |
+
+These defaults are only used when the database has **no admin account yet**.
+Change them before the site goes live — see [Security checklist](#security-checklist).
+
+---
+
+## Configuration
+
+The app reads configuration from environment variables. `.env.example` is a
+reference file only; the server does **not** load `.env` automatically. Export
+the variables in your shell, or set them in your process manager / hosting
+panel.
+
+```bash
+export PORT=3000
+export HOST=0.0.0.0
+export ADMIN_EMAIL=owner@example.com
+export ADMIN_PASSWORD='a-long-unique-password'
+export WHATSAPP_NUMBER=967771234567
+npm start
+```
+
+If you prefer a local file, load it explicitly before starting:
+
+```bash
+set -a
+. ./.env
+set +a
+npm start
+```
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` / `HOST` | `3000` / `127.0.0.1` | Where the server listens |
-| `DB_PATH` | `data/shop.db` | SQLite file location |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | `admin@abayastore.local` / `admin123` | First admin account, seeded on first run — **change this** |
-| `WHATSAPP_NUMBER` | `967700000000` (placeholder) | Shop WhatsApp number orders are sent to. Replace it in the admin panel → Settings |
+| `PORT` | `3000` | HTTP port |
+| `HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` behind a reverse proxy or in a container |
+| `DB_PATH` | `data/shop.db` | SQLite file location (relative paths resolve from the project root) |
+| `ADMIN_NAME` | `Store Admin` | Name for the first seeded admin |
+| `ADMIN_EMAIL` | `admin@abayastore.local` | Email for the first seeded admin |
+| `ADMIN_PASSWORD` | `admin123` | Password for the first seeded admin |
+| `WHATSAPP_NUMBER` | `967700000000` | Initial shop WhatsApp number (digits only) |
+| `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS to mark session cookies `Secure` |
+| `NODE_ENV` | unset | `production` also enables secure cookies |
 
-## Test it
+`ADMIN_*` and `WHATSAPP_NUMBER` only seed an empty database. After that, manage
+the shop from the admin panel.
+
+---
+
+## Using the storefront
+
+| Page | What it does |
+|---|---|
+| `index.html` | Home: hero, categories, featured and latest products, offer, testimonials |
+| `product.html` | Full catalogue with search, category filter, sorting and pagination |
+| `product-details.html?id=1` | Product details, size and quantity, add to cart, related items |
+| `cart.html` | Cart with quantity controls and subtotal |
+| `checkout.html` | Cash-on-delivery form (name, phone, governorate, city, address, notes) |
+| `confirmation.html` | Order confirmation and the WhatsApp order button |
+| `account.html` | Register / log in, profile, order history |
+| `about.html` | About the atelier |
+| `contact.html` | WhatsApp and email contact |
+| `admin.html` | Admin panel (admins only) |
+
+### Customer flow
+
+1. Browse the catalogue and open a product.
+2. Choose a size and quantity, then add it to the cart.
+3. Open the cart and continue to checkout.
+4. Fill in the delivery details and place the order.
+5. The order is stored in the database and a WhatsApp message is prepared for
+   the shop. The customer sends it to confirm the order and arrange delivery.
+6. Delivery fee is agreed in that WhatsApp conversation; it is **not** added
+   in the cart. Payment is cash on delivery.
+
+Carts work for guests and signed-in customers. A guest cart is merged into the
+account cart on login. Cart contents and prices are validated again on the
+server when the order is placed.
+
+### Language
+
+The `العربية / English` button in the navbar switches the whole site between
+English and Arabic, including RTL layout, translated labels and Yemeni Rial
+formatting (`34,000 YER` / `34,000 ر.ي.`). The choice is stored in the browser.
+
+---
+
+## Using the admin panel
+
+Go to `/account.html`, sign in with an admin account, then open `/admin.html`.
+A signed-out visitor is redirected to the account page.
+
+### Products tab
+
+- **Add product** opens the product form.
+- **Edit** loads an existing product into the same form.
+- **Delete** asks for confirmation and removes the product permanently.
+- Every product needs an English name, Arabic name, positive YER price and an
+  image. Description, compare-at price, rating, reviews, stock, category and
+  the `Featured` / `Latest` flags are optional or have defaults.
+- Categories are `classic`, `embroidered`, `belted` and `wrap`.
+- `Featured` products appear on the home page’s featured row.
+- `Latest` products appear on the home page’s latest row.
+- Set a **compare-at price** higher than the price to show a sale price.
+- **Image**: paste an existing path such as `images/Products/prod1.jpg`, or
+  upload a file. Uploads are saved to `images/uploads/` and limited to 5 MB,
+  JPG / PNG / GIF / WebP. The server checks the real file contents, not just
+  the file extension.
+- Stock `0` shows as out of stock; low stock is highlighted in the table.
+
+### Orders tab
+
+Orders are newest first. Each card shows the customer, phone, delivery address,
+notes, items and total. Use the status dropdown to move an order through:
+
+| Status | Meaning |
+|---|---|
+| `New` | Order received, not confirmed yet |
+| `Confirmed` | Customer confirmed on WhatsApp |
+| `Shipped` | Handed to delivery |
+| `Delivered` | Completed |
+| `Cancelled` | Cancelled |
+
+**Stock behaviour:** placing an order deducts stock and increases `sold`.
+Changing an order to `Cancelled` returns the items to stock. Reopening a
+cancelled order deducts stock again; if there is not enough stock the change is
+refused and the order stays cancelled. Keep this in mind when editing stock
+manually.
+
+The filter at the top narrows the list by status. Totals exclude delivery,
+which is agreed with the customer separately.
+
+### Settings tab
+
+- **WhatsApp number** — digits only, including country code (9–15 digits). This
+  is used by the contact page and by the WhatsApp button on order confirmation.
+- **Shop name** — shown where the shop name is rendered from settings.
+
+The **contact email** is not managed from the admin panel. It is written in
+`contact.html` (`mailto:admin@abayastore.local`); change it there when the shop
+gets a real address.
+
+---
+
+## Daily and weekly maintenance
+
+### Every day
+
+- Open **Admin → Orders** and check new orders.
+- Confirm each order with the customer on WhatsApp, then update its status.
+- Check stock for products that are running low.
+
+### Every week
+
+- Review the catalogue: prices, descriptions, photos and `Featured` / `Latest`
+  flags.
+- Check that the WhatsApp number in **Admin → Settings** is still correct.
+- Confirm that backups are running (see below).
+- Run `npm test` if you changed code.
+
+### When adding or changing products
+
+1. Prepare a photo, ideally portrait (4:5) and under 5 MB.
+2. Add or edit the product in the admin panel.
+3. Fill in both English and Arabic names and descriptions — the site shows one
+   or the other depending on the visitor’s language.
+4. Set price and stock. Use a compare-at price only for a real discount.
+5. Tick `Featured` or `Latest` if the product should appear on the home page.
+6. Save and check the product on `product.html` and its detail page.
+
+### When an order is cancelled
+
+Set the status to `Cancelled` in the admin panel so the items return to stock.
+Do not only edit stock manually; that can make stock disagree with order
+history.
+
+---
+
+## Database, uploads and backups
+
+Everything persistent lives in two places:
+
+| Path | Contents |
+|---|---|
+| `data/shop.db` | Products, users, sessions, carts, orders, settings |
+| `images/uploads/` | Product images uploaded through the admin panel |
+
+`data/shop.db` uses SQLite WAL mode, so `shop.db-wal` and `shop.db-shm` may also
+exist while the server is running.
+
+### Backup
+
+Safest option — stop the server, then copy the database and uploads:
 
 ```bash
-npm test           # boots the server on a temp DB and runs 113 end-to-end checks
+# stop the server first
+cp data/shop.db data/shop.db-wal data/shop.db-shm /path/to/backups/ 2>/dev/null
+cp -r images/uploads /path/to/backups/uploads
 ```
 
-## Features
+Online backup without stopping the server:
 
-- **Storefront** — home (featured/latest), product listing with search,
-  category filter, sorting and pagination, product details with size/quantity.
-- **Cart** — persistent for guests and logged-in users (server-side, cookie-based),
-  merges into the account cart on login.
-- **Checkout** — cash on delivery. The shop receives the order in the database
-  *and* as a WhatsApp message; the delivery fee is agreed in that conversation
-  (it is not charged in-cart). Prices and stock are always validated server-side.
-- **Accounts** — register/login with hashed passwords and sessions, order history.
-- **Admin panel** (`admin.html`, admins only) — add/edit/delete products
-  (bilingual names/descriptions, YER prices, stock, image upload), manage orders
-  (`new → confirmed → shipped → delivered / cancelled`), and shop settings.
-- **English/Arabic toggle** in the navbar — full RTL mirroring, Arabic webfont,
-  per-locale Yemeni Rial formatting (`34,000 YER` / `34,000 ر.ي.`).
-- **Accessibility polish** (better-* skills): skip-to-content link, landmarks,
-  visible focus rings, labelled controls, keyboard-operable menu/gallery/tabs,
-  `prefers-reduced-motion` support, tabular numbers, and 44px button targets —
-  same visual style throughout.
-- **Security hardening**: strict CSP and security headers, no inline event
-  handlers, HttpOnly/SameSite cookies (optional `Secure`), bcrypt(12), login
-  rate limiting, server-side validation, magic-byte image upload checks, and
-  transactional stock handling when orders are cancelled/re-confirmed.
+```bash
+mkdir -p data/backups
+sqlite3 data/shop.db ".backup 'data/backups/shop-$(date +%F).db'"
+```
 
-## Prices & catalogue
+Then copy `images/uploads/` separately. A database backup without the uploads
+folder will restore product records but not uploaded photos.
 
-The 8 seeded products use the photos in `images/Products/prod1–8.jpg` with
-bilingual names/descriptions, ratings, stock, and prices in Yemeni Rial.
-Edit them anytime in the admin panel. Product photos uploaded in admin are
-stored under `images/uploads/` (gitignored).
+### Restore
+
+1. Stop the server.
+2. Replace `data/shop.db` (and remove stale `shop.db-wal` / `shop.db-shm`).
+3. Restore `images/uploads/` if needed.
+4. Start the server and check **Admin → Products** and **Admin → Orders**.
+
+### Reset the shop (destructive)
+
+Only for a fresh demo or a deliberate reset:
+
+1. Stop the server.
+2. Delete `data/shop.db`, `data/shop.db-wal`, `data/shop.db-shm`.
+3. Optionally delete `images/uploads/`.
+4. Start the server. The catalogue, admin account and settings are seeded
+   again from `data/products.json` and the environment variables.
+
+This deletes all orders, users and settings. Back up first.
+
+### Seed catalogue
+
+`data/products.json` is only read when the products table is empty. Editing it
+does **not** update an existing shop — use the admin panel for live changes.
+It is the reference for a fresh install or a reset.
+
+---
+
+## Running tests
+
+```bash
+npm test
+```
+
+The test suite starts the server on port `3199` with a temporary SQLite
+database, runs 113 checks covering the catalogue, auth, cart, checkout, order
+stock handling, admin CRUD, uploads, settings and i18n symmetry, then removes
+the temporary database. It does not touch your production database.
+
+Useful health check for monitoring:
+
+```bash
+curl http://127.0.0.1:3000/api/health
+# {"ok":true,"service":"abaya-store"}
+```
+
+---
+
+## Customising the site
+
+| What | Where |
+|---|---|
+| Colours, spacing, type scale, radii | `css/style.css` `:root` tokens at the top |
+| Page styles | `css/style.css` (sections are grouped by phase/page) |
+| English / Arabic text | `js/i18n.js` — keep both dictionaries in sync |
+| Static page content | the relevant `.html` file (`about.html`, `contact.html`, etc.) |
+| Product catalogue | admin panel (or `data/products.json` for a fresh install) |
+| Shop name / WhatsApp | admin panel → Settings |
+| Contact email | `contact.html` (`mailto:` link) |
+| Logo and static images | `images/` |
+
+The test suite checks that every key in the English dictionary also exists in
+Arabic. When adding a label, add it to both dictionaries and use the same
+`data-i18n` key in the HTML.
+
+---
+
+## Deployment
+
+The site needs a host that runs Node.js and can keep a persistent disk. Static
+hosting alone will not work because checkout, accounts and admin need the
+backend and database.
+
+1. Install Node.js 18+ and run `npm install --omit=dev`.
+2. Set `HOST=0.0.0.0`, `PORT`, `DB_PATH`, `ADMIN_*`, `WHATSAPP_NUMBER` and
+   `COOKIE_SECURE=1` (or `NODE_ENV=production`) in the service environment.
+3. Run `npm start` under a process manager (systemd, pm2, Docker, or your
+   host’s Node runner) so it restarts after crashes and reboots.
+4. Put Nginx/Caddy in front for HTTPS and proxy requests to the Node port.
+5. Make `data/` and `images/uploads/` persistent volumes and include them in
+   backups.
+6. Restrict access to the server and keep `.env`, `data/`, and
+   `images/uploads/` out of git (they are already in `.gitignore`).
+
+Example systemd environment file:
+
+```ini
+# /etc/abaya-store.env
+PORT=3000
+HOST=127.0.0.1
+DB_PATH=/var/lib/abaya-store/shop.db
+COOKIE_SECURE=1
+ADMIN_EMAIL=owner@example.com
+ADMIN_PASSWORD=change-me-before-first-run
+WHATSAPP_NUMBER=967771234567
+```
+
+Start the server once with that environment so the admin is seeded, then change
+the password as described below. The database path must be writable by the
+service user; the parent directory is created automatically.
+
+---
+
+## Security checklist
+
+- [ ] Change the seeded admin password before launch.
+- [ ] Set a real WhatsApp number in **Admin → Settings**.
+- [ ] Change the contact email in `contact.html`.
+- [ ] Serve the site over HTTPS and set `COOKIE_SECURE=1` or
+      `NODE_ENV=production`.
+- [ ] Keep `.env`, `data/shop.db` and `images/uploads/` private and backed up.
+- [ ] Do not commit real passwords, phone numbers or customer data.
+- [ ] Keep Node.js and `npm` dependencies updated; run `npm audit` periodically.
+- [ ] Review the admin account list if you add staff accounts.
+
+### Change the admin password
+
+The admin panel does not expose a password-change form. Update the bcrypt hash
+directly while the server is stopped:
+
+```bash
+node -e "
+const bcrypt = require('bcryptjs');
+const Database = require('better-sqlite3');
+const db = new Database(process.env.DB_PATH || 'data/shop.db');
+const [email, password] = process.argv.slice(1);
+db.prepare(\"UPDATE users SET password_hash=? WHERE email=? AND role='admin'\")
+  .run(bcrypt.hashSync(password, 12), email);
+console.log('password updated');
+" admin@abayastore.local 'new-long-password'
+```
+
+Restart the server and sign in with the new password. The seeded
+`ADMIN_PASSWORD` is ignored once an admin already exists.
+
+### Create another admin account
+
+Register a normal account through `account.html`, then promote it while the
+server is stopped:
+
+```bash
+sqlite3 data/shop.db "UPDATE users SET role='admin' WHERE email='staff@example.com';"
+```
+
+---
+
+## Troubleshooting
+
+| Problem | Check |
+|---|---|
+| `EADDRINUSE` on start | Another process is using the port. Change `PORT` or stop the old process. |
+| Admin login fails | Confirm the email/password, and remember the seeded admin is only created on first run. After 10 failed attempts per 15 minutes, wait and try again. |
+| Products or orders look stale | Hard-reload the page (`Ctrl+Shift+R`). Static files have no cache-busting version. |
+| Uploaded image does not show | Confirm the file is under `images/uploads/`, the product image field starts with `images/`, and the upload was JPG/PNG/GIF/WebP under 5 MB. |
+| WhatsApp button opens the wrong number | Update **Admin → Settings** and save; the contact page fetches the number from the API. |
+| Cannot reopen a cancelled order | There is not enough stock for one of its items. Raise the stock first, then change the status. |
+| Database is locked | Another process is writing to the same `data/shop.db`. Stop duplicate server instances and retry. |
+| Orders disappeared after reset | The database was deleted or replaced. Restore the latest backup. |
+| Arabic text is missing | Add the key to both dictionaries in `js/i18n.js`; `npm test` reports missing or asymmetric keys. |
+
+---
 
 ## Project structure
 
 ```
-server.js          Express app: pages, JSON API (products, auth, cart, orders, admin)
-db.js              SQLite schema + seeding (products from data/products.json, first admin)
-data/products.json Seed catalogue (bilingual)
-index.html         Home (API-rendered featured/latest)
-product.html       All products (search/filter/sort/pagination)
-product-details.html  Single product + related
-cart.html          Shopping cart
-checkout.html      COD checkout form
-confirmation.html  Order placed + WhatsApp button
-account.html       Login/register + order history
-admin.html         Admin panel
-about.html / contact.html
-css/style.css      All styles (original design + appended page sections)
-js/i18n.js         EN/AR dictionary + language toggle
-js/store.js        Shared API/render helpers, cart badge, mobile menu
-js/main.js, js/products.js, js/product.js, js/cart.js, js/checkout.js,
-js/confirmation.js, js/account.js, js/admin.js, js/contact.js
-test/e2e.js        End-to-end test (`npm test`)
+server.js               Express app: pages, JSON API, auth, cart, orders, admin
+db.js                   SQLite schema, seeding, settings helpers
+data/products.json      Seed catalogue (bilingual, 8 products)
+data/shop.db            Live SQLite database (gitignored, created on first run)
+index.html              Home
+product.html            Catalogue with search / filter / sort / pagination
+product-details.html    Single product and related products
+cart.html               Cart
+checkout.html           Cash-on-delivery checkout
+confirmation.html       Order confirmation + WhatsApp handoff
+account.html            Login / register / order history
+admin.html              Admin panel shell
+about.html              About page
+contact.html            Contact page
+css/style.css           All styles and design tokens
+js/i18n.js              EN/AR dictionaries and language toggle
+js/store.js             Shared API, rendering, cart badge, mobile menu
+js/main.js              Home page
+js/products.js          Catalogue page
+js/product.js           Product detail page
+js/cart.js              Cart page
+js/checkout.js          Checkout form
+js/confirmation.js      Confirmation page
+js/account.js           Account and order history
+js/admin.js             Admin products / orders / settings
+js/contact.js           Contact page WhatsApp link
+test/e2e.js             End-to-end test suite (`npm test`)
+images/                 Logos, static photos, category images
+images/uploads/         Admin-uploaded product photos (gitignored)
 ```
+
+---
 
 ## Before launching
 
-1. Set a real `ADMIN_PASSWORD` (or change it after first login via a new admin account).
-2. In **Admin → Settings**, replace the placeholder WhatsApp number with the shop's real number.
-3. Review the seeded product names, photos, and YER prices in the admin panel.
-4. Deploy on any host that runs Node.js (a VPS or Node-friendly PaaS) — static-only
-   hosting won't work because the shop needs the backend and database.
+1. Set a real admin email and password **before** the first start, or change the
+   password with the script above.
+2. In **Admin → Settings**, replace the placeholder WhatsApp number with the
+   shop’s real number.
+3. Change the contact email in `contact.html`.
+4. Review every seeded product: names, Arabic translations, photos, prices,
+   stock, and the `Featured` / `Latest` flags.
+5. Place a test order end-to-end (including the WhatsApp message) and then
+   cancel it so the stock returns.
+6. Set up HTTPS, backups, and uptime monitoring against `/api/health`.
