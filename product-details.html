@@ -36,19 +36,27 @@
 
 <main id="main-content">
 <!------------------------- single product details ------------------------>
-<div class="small-container single-product">
-    <div class="row" id="product-detail">
-        <p class="no-results" data-i18n="loading">Loading...</p>
+<section class="product-detail-page">
+    <div class="small-container">
+        <div class="product-detail" id="product-detail">
+            <p class="no-results" data-i18n="loading">Loading...</p>
+        </div>
     </div>
-</div>
+</section>
 
 <!------------------------- related products ------------------------>
-<div class="small-container">
-    <h2 class="title" data-i18n="related_products">Related Products</h2>
-    <div class="row" id="related-products"></div>
-</div>
-
-  </main>
+<section class="related-section">
+    <div class="small-container">
+        <div class="section-head">
+            <div class="section-head-copy">
+                <h2 class="section-title" data-i18n="related_products">Related Products</h2>
+                <p class="section-sub" data-i18n="related_sub">More pieces from the same collection.</p>
+            </div>
+        </div>
+        <div class="row product-grid" id="related-products"></div>
+    </div>
+</section>
+</main>
 
 <!-- ----------------------------footer------------------------ -->
   <div class="footer">

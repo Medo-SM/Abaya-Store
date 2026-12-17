@@ -37,14 +37,31 @@
 </header>
 
 <main id="main-content">
-<div class="small-container">
+<section class="shop-hero">
+    <div class="small-container">
+        <div class="shop-heading">
+            <div class="shop-heading-copy">
+                <h1 class="shop-title" data-i18n="all_products">All Products</h1>
+                <p class="shop-sub" data-i18n="shop_sub">Every piece is cut, finished and checked by hand before it reaches you.</p>
+            </div>
+            <p class="results-count" id="results-count" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+</section>
 
-    <div class="row row-2">
-        <h2 data-i18n="all_products">All Products</h2>
-        <div class="shop-controls">
-            <label class="sr-only" for="search-input" data-i18n="search_ph">Search abayas...</label><input type="search" id="search-input" data-i18n-ph="search_ph" placeholder="Search abayas...">
-            <label class="sr-only" for="category-select" data-i18n="all_categories">All Categories</label><select id="category-select"></select>
-            <label class="sr-only" for="sort-select" data-i18n="sort_default">Default Sorting</label><select id="sort-select">
+<div class="small-container shop-page">
+    <div class="shop-toolbar">
+        <div class="shop-field shop-field--search">
+            <label class="sr-only" for="search-input" data-i18n="search_ph">Search abayas...</label>
+            <input type="search" id="search-input" data-i18n-ph="search_ph" placeholder="Search abayas...">
+        </div>
+        <div class="shop-field">
+            <label class="sr-only" for="category-select" data-i18n="all_categories">All Categories</label>
+            <select id="category-select"></select>
+        </div>
+        <div class="shop-field">
+            <label class="sr-only" for="sort-select" data-i18n="sort_default">Default Sorting</label>
+            <select id="sort-select">
                 <option value="default" data-i18n="sort_default">Default Sorting</option>
                 <option value="price-asc" data-i18n="sort_price_asc">Sort by Price: Low to High</option>
                 <option value="price-desc" data-i18n="sort_price_desc">Sort by Price: High to Low</option>
@@ -55,15 +72,11 @@
         </div>
     </div>
 
-    <p class="results-count" id="results-count" role="status" aria-live="polite"></p>
-    <div class="row" id="product-grid"></div>
+    <div class="row product-grid" id="product-grid"></div>
 
     <nav class="page-btn" id="pagination" aria-label="Pagination" data-i18n-aria="pagination_label"></nav>
 </div>
-
-
-
-  </main>
+</main>
 
 <!-- ----------------------------footer------------------------ -->
 
