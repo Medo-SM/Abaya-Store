@@ -1693,19 +1693,7 @@ textarea::placeholder{
     overflow: hidden;
     margin: 0;
     padding: clamp(44px, 6.5vw, 84px) 0 clamp(52px, 7vw, 92px);
-    background:
-        radial-gradient(900px 520px at 88% 12%, rgba(255, 255, 255, 0.80), transparent 62%),
-        radial-gradient(700px 520px at 8% 92%, rgba(213, 155, 150, 0.30), transparent 68%),
-        linear-gradient(132deg, #fdf6f4 0%, #f7e5e0 52%, #f1d8d2 100%);
-}
-.hero::before{
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-        radial-gradient(60% 120% at 70% 0%, rgba(255, 255, 255, 0.35), transparent 60%),
-        linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.18) 50%, transparent 65%);
+    background: #f9eeeb;
 }
 .hero .row{
     position: relative;
@@ -1751,14 +1739,6 @@ textarea::placeholder{
     position: relative;
     z-index: 0;
 }
-.hero-visual::before{
-    content: "";
-    position: absolute;
-    inset: 20px -18px -18px 20px;
-    border: 1px solid rgba(143, 74, 74, 0.38);
-    border-radius: 50% 50% 24px 24px / 28% 28% 24px 24px;
-    z-index: -1;
-}
 .hero-visual img{
     position: relative;
     display: block;
@@ -1768,7 +1748,7 @@ textarea::placeholder{
     object-fit: cover;
     object-position: center 42%;
     border-radius: 50% 50% 24px 24px / 28% 28% 24px 24px;
-    box-shadow: 0 30px 60px -32px rgba(82, 42, 42, 0.55);
+    box-shadow: 0 14px 30px -22px rgba(42, 32, 32, 0.35);
 }
 
 @keyframes hero-rise{
@@ -2394,10 +2374,6 @@ html[lang="ar"] .testimonial-item blockquote p{
         margin-bottom: 24px;
         font-size: 15px;
     }
-    .hero-visual::before{
-        inset: 12px -10px -10px 12px;
-        border-radius: 50% 50% 20px 20px / 24% 24% 20px 20px;
-    }
     .hero-visual img{
         border-radius: 50% 50% 20px 20px / 24% 24% 20px 20px;
     }
@@ -2979,9 +2955,7 @@ html[lang="ar"] .detail-description h2{
     position: relative;
     overflow: hidden;
     padding: clamp(38px, 5vw, 62px) 0 clamp(28px, 3.8vw, 42px);
-    background:
-        radial-gradient(760px 320px at 88% 0%, rgba(255, 255, 255, 0.78), transparent 65%),
-        linear-gradient(135deg, #fdf6f4 0%, #f7e5e0 62%, #f2dcd6 100%);
+    background: #f9eeeb;
     border-bottom: 1px solid var(--color-line);
 }
 .page-heading{
@@ -3868,9 +3842,7 @@ html[lang="ar"] .page-eyebrow{
     aspect-ratio: 4 / 5;
     border-radius: 220px 220px var(--radius-xl) var(--radius-xl);
     background: var(--color-blush-strong);
-    box-shadow: var(--shadow-md);
-    outline: 1px solid rgb(0 0 0 / 0.08);
-    outline-offset: -1px;
+    box-shadow: var(--shadow-sm);
 }
 .about-portrait-frame img{
     display: block;
@@ -3923,54 +3895,6 @@ html[lang="ar"] .about-copy .about-lead{
 .about-copy .btn{
     margin: 14px 0 0;
 }
-.about-values{
-    padding: clamp(42px, 5.5vw, 72px) 0 clamp(56px, 7vw, 90px);
-    background: linear-gradient(180deg, var(--color-blush) 0%, #f9ede9 100%);
-    border-top: 1px solid var(--color-line);
-}
-.value-grid{
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(14px, 2vw, 24px);
-}
-.value-card{
-    padding: clamp(22px, 2.6vw, 30px);
-    border: 1px solid rgba(172, 96, 96, 0.14);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-sm);
-}
-.value-num{
-    display: block;
-    margin-bottom: 14px;
-    font-family: var(--font-display);
-    font-size: 1.15rem;
-    font-style: italic;
-    color: var(--color-rose);
-}
-.value-card h3{
-    margin: 0 0 8px;
-    font-family: var(--font-display);
-    font-size: 1.55rem;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--color-ink);
-}
-html[lang="ar"] .value-card h3{
-    font-family: 'Tajawal', sans-serif;
-    font-weight: 700;
-    line-height: 1.4;
-}
-.value-card p{
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.75;
-    color: var(--color-body);
-}
-
 /* ----------------- contact ----------------- */
 .contact-section{
     padding: clamp(38px, 5vw, 68px) 0 clamp(58px, 7vw, 92px);
@@ -4665,11 +4589,6 @@ html[lang="ar"] .admin-order-total strong{
         padding-top: 0;
     }
 }
-@media (max-width: 860px){
-    .value-grid{
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
 @media (max-width: 720px){
     .admin-tabs{
         display: flex;
@@ -4695,9 +4614,6 @@ html[lang="ar"] .admin-order-total strong{
     }
     .about-portrait-frame{
         border-radius: 160px 160px var(--radius-lg) var(--radius-lg);
-    }
-    .value-card{
-        padding: 20px 18px;
     }
     .contact-card{
         padding: 20px 18px;
