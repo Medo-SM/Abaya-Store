@@ -103,9 +103,7 @@
         field('pf-compare', 'admin_compare_at', '<input id="pf-compare" name="compare_at" type="number" min="1" step="1" value="' + (p.compareAt || '') + '">') +
         field('pf-stock', 'admin_stock_label', '<input id="pf-stock" name="stock" type="number" min="0" step="1" required value="' + (p.stock != null ? p.stock : 10) + '">') +
       '</div>' +
-      '<div class="form-row form-row--3">' +
-        field('pf-rating', 'admin_rating', '<input id="pf-rating" name="rating" type="number" min="0" max="5" step="0.5" value="' + (p.rating != null ? p.rating : 4) + '">') +
-        field('pf-reviews', 'admin_reviews', '<input id="pf-reviews" name="reviews" type="number" min="0" step="1" value="' + (p.reviews || 0) + '">') +
+      '<div class="form-row">' +
         field('pf-category', 'admin_category_label', '<select id="pf-category" name="category">' + catOpts + '</select>') +
       '</div>' +
       '<div class="form-row">' +

@@ -94,6 +94,7 @@ the shop from the admin panel.
 | `checkout.html` | Cash-on-delivery form (name, phone, governorate, city, address, notes) |
 | `confirmation.html` | Order confirmation and the WhatsApp order button |
 | `account.html` | Register / log in, profile, order history |
+| `favorites.html` | Saved favorites for signed-in customers |
 | `about.html` | About the atelier |
 | `contact.html` | WhatsApp and email contact |
 | `admin.html` | Admin panel (admins only) |
@@ -112,6 +113,16 @@ the shop from the admin panel.
 Carts work for guests and signed-in customers. A guest cart is merged into the
 account cart on login. Cart contents and prices are validated again on the
 server when the order is placed.
+
+### Favorites
+
+Favorites are account-only: signed-in customers can tap the heart on a product
+card or product page to save it, see the count in the header, and manage saved
+items on `favorites.html`. Guests who tap a heart get a login prompt with
+**Log in**, **Create account** and **Cancel**; after signing in they return to
+the page they were on and the intended product is added automatically.
+Favorites stay with the account across sign-ins, and deleting a product removes
+it from every customer’s favorites.
 
 ### Language
 
@@ -132,8 +143,8 @@ A signed-out visitor is redirected to the account page.
 - **Edit** loads an existing product into the same form.
 - **Delete** asks for confirmation and removes the product permanently.
 - Every product needs an English name, Arabic name, positive YER price and an
-  image. Description, compare-at price, rating, reviews, stock, category and
-  the `Featured` / `Latest` flags are optional or have defaults.
+  image. Description, compare-at price, stock, category and the
+  `Featured` / `Latest` flags are optional or have defaults.
 - Categories are `classic`, `embroidered`, `belted` and `wrap`.
 - `Featured` products appear on the home page’s featured row.
 - `Latest` products appear on the home page’s latest row.
@@ -218,7 +229,7 @@ Everything persistent lives in two places:
 
 | Path | Contents |
 |---|---|
-| `data/shop.db` | Products, users, sessions, carts, orders, settings |
+| `data/shop.db` | Products, users, sessions, carts, favorites, orders, settings |
 | `images/uploads/` | Product images uploaded through the admin panel |
 
 `data/shop.db` uses SQLite WAL mode, so `shop.db-wal` and `shop.db-shm` may also
@@ -269,6 +280,9 @@ This deletes all orders, users and settings. Back up first.
 does **not** update an existing shop — use the admin panel for live changes.
 It is the reference for a fresh install or a reset.
 
+On startup, `db.js` also creates the `favorites` table if it is missing and
+removes legacy `rating` / `reviews` columns from existing product tables.
+
 ---
 
 ## Running tests
@@ -278,9 +292,10 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 113 checks covering the catalogue, auth, cart, checkout, order
-stock handling, admin CRUD, uploads, settings and i18n symmetry, then removes
-the temporary database. It does not touch your production database.
+database, runs 138 checks covering the catalogue, auth, favorites, cart,
+checkout, order stock handling, admin CRUD, uploads, settings and i18n
+symmetry, then removes the temporary database. It does not touch your
+production database.
 
 Useful health check for monitoring:
 
@@ -419,12 +434,13 @@ cart.html               Cart
 checkout.html           Cash-on-delivery checkout
 confirmation.html       Order confirmation + WhatsApp handoff
 account.html            Login / register / order history
+favorites.html          Saved favorites page
 admin.html              Admin panel shell
 about.html              About page
 contact.html            Contact page
 css/style.css           All styles and design tokens
 js/i18n.js              EN/AR dictionaries and language toggle
-js/store.js             Shared API, rendering, cart badge, mobile menu
+js/store.js             Shared API, rendering, favorites, cart badge, mobile menu
 js/main.js              Home page
 js/products.js          Catalogue page
 js/product.js           Product detail page
@@ -432,6 +448,7 @@ js/cart.js              Cart page
 js/checkout.js          Checkout form
 js/confirmation.js      Confirmation page
 js/account.js           Account and order history
+js/favorites.js         Saved favorites page
 js/admin.js             Admin products / orders / settings
 js/contact.js           Contact page WhatsApp link
 test/e2e.js             End-to-end test suite (`npm test`)

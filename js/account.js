@@ -2,6 +2,19 @@
 (function () {
   var LoginForm, RegForm, errEl;
   var currentMode = 'login';
+  var nextUrl = null;
+
+  function readNextUrl() {
+    var raw = new URLSearchParams(location.search).get('next');
+    if (!raw) return null;
+    try {
+      var url = new URL(raw, location.origin);
+      if (url.origin !== location.origin) return null;
+      return url.pathname + url.search + url.hash;
+    } catch (e) {
+      return null;
+    }
+  }
 
   function fmtDate(v) {
     var d = new Date(String(v).replace(' ', 'T') + 'Z');
@@ -80,6 +93,7 @@
 
   function refresh() {
     return Store.api('/api/auth/me').then(function (data) {
+      Store.setUser(data.user || null);
       if (data.user) showProfile(data.user); else showAuthView();
     }).catch(showAuthView);
   }
@@ -93,9 +107,14 @@
       var btn = form.querySelector('button[type="submit"]');
       if (btn) btn.disabled = true;
       Store.api(url, { method: 'POST', body: body })
-        .then(function () {
+        .then(function (data) {
+          Store.setUser(data.user || null);
           Store.updateCartBadge();
           if (btn) btn.disabled = false;
+          if (nextUrl) {
+            location.href = nextUrl;
+            return;
+          }
           refresh();
         })
         .catch(function (err) {
@@ -110,6 +129,8 @@
     RegForm = document.getElementById('register-form');
     errEl = document.getElementById('auth-error');
     if (!LoginForm) return;
+    nextUrl = readNextUrl();
+    if (new URLSearchParams(location.search).get('mode') === 'register') currentMode = 'register';
     var loginTab = document.getElementById('login-tab');
     var registerTab = document.getElementById('register-tab');
     loginTab.addEventListener('click', login);
@@ -123,11 +144,12 @@
         next.focus();
       });
     });
-    setMode('login');
+    setMode(currentMode);
     handleForm(LoginForm, '/api/auth/login');
     handleForm(RegForm, '/api/auth/register');
     document.getElementById('logout-btn').addEventListener('click', function () {
       Store.api('/api/auth/logout', { method: 'POST', body: {} }).then(function () {
+        Store.setUser(null);
         Store.updateCartBadge();
         currentMode = 'login';
         showAuthView();

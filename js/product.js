@@ -39,12 +39,6 @@
           '<a href="' + catHref + '">' + I18N.t('cat_' + p.category) + '</a>' +
         '</nav>' +
         '<h1>' + Store.esc(p.name) + '</h1>' +
-        '<div class="detail-rating">' +
-          '<div class="rating" role="img" aria-label="' + Store.esc(Store.ratingLabel(p)) + '">' +
-            Store.stars(p.rating) +
-          '</div>' +
-          '<span class="rating-count" aria-hidden="true">(' + Number(p.reviews || 0) + ')</span>' +
-        '</div>' +
         '<p class="detail-price">' + Store.priceHtml(p) + '</p>' +
         stockHtml +
         '<div class="detail-purchase">' +
@@ -58,6 +52,7 @@
           '</div>' +
         '</div>' +
         '<button type="button" class="btn" id="add-btn"' + (p.stock > 0 ? '' : ' disabled') + '>' + I18N.t('add_to_cart') + '</button>' +
+        Store.favoriteButton(p, 'btn btn-secondary detail-favorite-btn', true) +
         '<p class="form-error" id="add-error" role="alert"></p>' +
         '<div class="detail-description">' +
           '<h2>' + I18N.t('product_details') + '</h2>' +

@@ -43,8 +43,6 @@ CREATE TABLE IF NOT EXISTS products (
   description_ar TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL,
   compare_at INTEGER,
-  rating REAL NOT NULL DEFAULT 0,
-  reviews INTEGER NOT NULL DEFAULT 0,
   category TEXT NOT NULL DEFAULT 'classic',
   image TEXT NOT NULL,
   stock INTEGER NOT NULL DEFAULT 0,
@@ -61,6 +59,12 @@ CREATE TABLE IF NOT EXISTS cart_items (
   size TEXT NOT NULL DEFAULT 'M',
   quantity INTEGER NOT NULL DEFAULT 1,
   UNIQUE(owner_type, owner_id, product_id, size)
+);
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(user_id, product_id)
 );
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,7 +92,16 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 CREATE INDEX IF NOT EXISTS idx_cart_owner ON cart_items(owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 `);
+
+// Remove legacy product rating columns from databases created before ratings were dropped.
+(function migrateRemoveProductRatings() {
+  const cols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+  ['rating', 'reviews'].forEach((col) => {
+    if (cols.includes(col)) db.exec(`ALTER TABLE products DROP COLUMN ${col}`);
+  });
+})();
 
 function getSetting(key, fallback) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
@@ -110,8 +123,8 @@ function seedProducts() {
   if (count > 0) return 0;
   const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'products.json'), 'utf8'));
   const insert = db.prepare(`
-    INSERT INTO products(id,name_en,name_ar,description_en,description_ar,price,compare_at,rating,reviews,category,image,stock,featured,latest,sold)
-    VALUES(@id,@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@rating,@reviews,@category,@image,@stock,@featured,@latest,@sold)
+    INSERT INTO products(id,name_en,name_ar,description_en,description_ar,price,compare_at,category,image,stock,featured,latest,sold)
+    VALUES(@id,@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@stock,@featured,@latest,@sold)
   `);
   const tx = db.transaction((rows) => rows.forEach((r) => insert.run(r)));
   tx(seed);

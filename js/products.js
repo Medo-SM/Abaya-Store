@@ -1,6 +1,6 @@
 // Product listing page: search, category, sort, pagination (all via API).
 (function () {
-  var SORT_VALUES = ['default', 'price-asc', 'price-desc', 'popularity', 'rating', 'sale'];
+  var SORT_VALUES = ['default', 'price-asc', 'price-desc', 'popularity', 'sale'];
   var state = { page: 1, perPage: 8, sort: 'default', category: '', q: '' };
   var grid, pagination, metaEl, sortSel, catSel, searchEl;
   var debounce = null;

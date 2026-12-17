@@ -134,6 +134,7 @@ const pages = {
   '/admin.html': 'admin.html',
   '/about.html': 'about.html',
   '/contact.html': 'contact.html',
+  '/favorites.html': 'favorites.html',
 };
 for (const [route, file] of Object.entries(pages)) {
   app.get(route, (req, res) => res.sendFile(path.join(ROOT, file)));
@@ -149,14 +150,20 @@ const SORTS = {
   'price-asc': 'p.price ASC',
   'price-desc': 'p.price DESC',
   price: 'p.price ASC',
-  rating: 'p.rating DESC, p.reviews DESC',
-  popularity: 'p.sold DESC, p.reviews DESC',
+  popularity: 'p.sold DESC, p.id DESC',
   sale: '(p.compare_at IS NULL) ASC, (p.compare_at - p.price) DESC',
   newest: 'p.id DESC',
   name: 'p.name_en ASC',
 };
 
-function localizeProduct(row, lang) {
+function favoriteIdSet(req) {
+  if (!req.user) return new Set();
+  return new Set(
+    db.prepare('SELECT product_id FROM favorites WHERE user_id = ?').all(req.user.id).map((r) => r.product_id)
+  );
+}
+
+function localizeProduct(row, lang, favoriteIds) {
   const ar = lang === 'ar';
   return {
     id: row.id,
@@ -169,14 +176,13 @@ function localizeProduct(row, lang) {
     price: row.price,
     compareAt: row.compare_at,
     onSale: !!row.compare_at && row.compare_at > row.price,
-    rating: row.rating,
-    reviews: row.reviews,
     category: row.category,
     image: row.image,
     stock: row.stock,
     sold: row.sold,
     featured: !!row.featured,
     latest: !!row.latest,
+    favorite: favoriteIds ? favoriteIds.has(row.id) : false,
     sizes: SIZES,
   };
 }
@@ -211,8 +217,9 @@ app.get('/api/products', (req, res) => {
       `SELECT p.* FROM products p ${whereSql} ORDER BY ${SORTS[sort]} LIMIT @limit OFFSET @offset`
     )
     .all({ ...params, limit: perPage, offset: (page - 1) * perPage });
+  const favoriteIds = favoriteIdSet(req);
   res.json({
-    products: rows.map((r) => localizeProduct(r, lang)),
+    products: rows.map((r) => localizeProduct(r, lang, favoriteIds)),
     total,
     page,
     perPage,
@@ -235,9 +242,10 @@ app.get('/api/products/:id', (req, res) => {
   const fallback = db
     .prepare('SELECT * FROM products WHERE id != ? ORDER BY sold DESC LIMIT 4')
     .all(row.id);
+  const favoriteIds = favoriteIdSet(req);
   res.json({
-    product: localizeProduct(row, langOf(req)),
-    related: (related.length >= 4 ? related : fallback).slice(0, 4).map((r) => localizeProduct(r, langOf(req))),
+    product: localizeProduct(row, langOf(req), favoriteIds),
+    related: (related.length >= 4 ? related : fallback).slice(0, 4).map((r) => localizeProduct(r, langOf(req), favoriteIds)),
   });
 });
 
@@ -430,6 +438,44 @@ app.post('/api/auth/logout', (req, res) => {
 
 app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user) }));
 
+// --- favorites (signed-in customers only) ----------------------------------
+function favoriteCount(userId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM favorites WHERE user_id = ?').get(userId).c;
+}
+
+app.get('/api/favorites/count', (req, res) => {
+  res.json({ count: req.user ? favoriteCount(req.user.id) : 0 });
+});
+
+app.get('/api/favorites', requireAuth, (req, res) => {
+  const lang = langOf(req);
+  const rows = db.prepare(`
+    SELECT p.* FROM favorites f JOIN products p ON p.id = f.product_id
+    WHERE f.user_id = ? ORDER BY f.created_at DESC, p.id ASC
+  `).all(req.user.id);
+  const favoriteIds = new Set(rows.map((r) => r.id));
+  const items = rows.map((r) => localizeProduct(r, lang, favoriteIds));
+  res.json({ items, count: items.length });
+});
+
+app.put('/api/favorites/:productId', requireAuth, (req, res) => {
+  const productId = intId(req.params.productId);
+  if (!productId) return res.status(404).json({ error: 'Product not found' });
+  const product = db.prepare('SELECT id FROM products WHERE id = ?').get(productId);
+  if (!product) return res.status(404).json({ error: 'Product not found' });
+  db.prepare('INSERT OR IGNORE INTO favorites(user_id, product_id) VALUES(?, ?)').run(req.user.id, productId);
+  res.json({ favorited: true, count: favoriteCount(req.user.id) });
+});
+
+app.delete('/api/favorites/:productId', requireAuth, (req, res) => {
+  const productId = intId(req.params.productId);
+  if (!productId) return res.status(404).json({ error: 'Product not found' });
+  const product = db.prepare('SELECT id FROM products WHERE id = ?').get(productId);
+  if (!product) return res.status(404).json({ error: 'Product not found' });
+  db.prepare('DELETE FROM favorites WHERE user_id = ? AND product_id = ?').run(req.user.id, productId);
+  res.json({ favorited: false, count: favoriteCount(req.user.id) });
+});
+
 app.get('/api/orders/mine', requireAuth, (req, res) => {
   const orders = db.prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
   const itemStmt = db.prepare('SELECT * FROM order_items WHERE order_id = ?');
@@ -592,13 +638,11 @@ function validateProduct(body, existing) {
   const name_ar = cleanText(p.name_ar, 120);
   const price = parseInt(p.price, 10);
   const compareAt = p.compare_at === '' || p.compare_at == null ? null : parseInt(p.compare_at, 10);
-  const rating = parseFloat(p.rating);
   const stock = parseInt(p.stock, 10);
   const image = cleanText(p.image, 500);
   if (name_en.length < 2 || name_ar.length < 2) return { error: 'Both English and Arabic names are required' };
   if (!Number.isInteger(price) || price <= 0) return { error: 'Price must be a positive amount in YER' };
   if (compareAt != null && (!Number.isInteger(compareAt) || compareAt <= 0)) return { error: 'Compare-at price must be a positive amount' };
-  if (Number.isNaN(rating) || rating < 0 || rating > 5) return { error: 'Rating must be between 0 and 5' };
   if (!Number.isInteger(stock) || stock < 0) return { error: 'Stock must be 0 or more' };
   if (!CATEGORIES.includes(p.category)) return { error: 'Invalid category' };
   if (!image || image.includes('..') || !/^(images\/[A-Za-z0-9_./-]+|https?:\/\/[^\s"'<>]+)$/.test(image)) {
@@ -609,8 +653,7 @@ function validateProduct(body, existing) {
       name_en, name_ar,
       description_en: cleanText(p.description_en, 2000),
       description_ar: cleanText(p.description_ar, 2000),
-      price, compare_at: compareAt, rating,
-      reviews: Math.max(0, parseInt(p.reviews, 10) || 0),
+      price, compare_at: compareAt,
       category: p.category, image, stock,
       featured: p.featured ? 1 : 0, latest: p.latest ? 1 : 0,
     },
@@ -640,8 +683,8 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
   const { value, error } = validateProduct(req.body);
   if (error) return res.status(400).json({ error });
   const info = db.prepare(`
-    INSERT INTO products(name_en,name_ar,description_en,description_ar,price,compare_at,rating,reviews,category,image,stock,featured,latest)
-    VALUES(@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@rating,@reviews,@category,@image,@stock,@featured,@latest)
+    INSERT INTO products(name_en,name_ar,description_en,description_ar,price,compare_at,category,image,stock,featured,latest)
+    VALUES(@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@stock,@featured,@latest)
   `).run(value);
   const row = db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ product: localizeProduct(row, 'en') });
@@ -656,7 +699,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
   if (error) return res.status(400).json({ error });
   db.prepare(`
     UPDATE products SET name_en=@name_en,name_ar=@name_ar,description_en=@description_en,description_ar=@description_ar,
-    price=@price,compare_at=@compare_at,rating=@rating,reviews=@reviews,category=@category,image=@image,stock=@stock,featured=@featured,latest=@latest
+    price=@price,compare_at=@compare_at,category=@category,image=@image,stock=@stock,featured=@featured,latest=@latest
     WHERE id=@id
   `).run({ ...value, id: existing.id });
   const row = db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id);

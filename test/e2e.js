@@ -88,7 +88,7 @@ async function testI18n() {
   // Every key referenced statically in the HTML and JS must exist.
   const files = [
     'index.html', 'product.html', 'product-details.html', 'cart.html', 'checkout.html',
-    'account.html', 'confirmation.html', 'about.html', 'contact.html', 'admin.html',
+    'account.html', 'confirmation.html', 'about.html', 'contact.html', 'admin.html', 'favorites.html',
   ];
   const referenced = new Set();
   for (const f of files) {
@@ -129,6 +129,10 @@ async function testI18n() {
     // --- catalogue ---
     let r = await guest.fetch('/api/products?perPage=48');
     check('catalogue has 8 products', r.data.total === 8, JSON.stringify(r.data.total));
+    check('product API omits legacy rating fields', !('rating' in r.data.products[0]) && !('reviews' in r.data.products[0]), JSON.stringify(r.data.products[0]));
+    check('guest product response is not favorited', r.data.products[0].favorite === false);
+    r = await guest.fetch('/api/products?sort=rating&perPage=1');
+    check('removed rating sort falls back to default', r.data.sort === 'default' && r.data.products[0].id === 1, JSON.stringify(r.data.sort));
     r = await guest.fetch('/api/products?featured=1&perPage=48');
     check('4 featured products', r.data.total === 4);
     r = await guest.fetch('/api/products?latest=1&perPage=48');
@@ -155,7 +159,7 @@ async function testI18n() {
     check('categories endpoint returns 4 categories', r.data.categories.length === 4, JSON.stringify(r.data.categories));
     const home = await (await fetch(BASE + '/')).text();
     check('home page renders product containers', home.includes('featured-products') && home.includes('latest-products'));
-    const pagePaths = ['/', '/product.html', '/about.html', '/contact.html', '/account.html', '/cart.html', '/checkout.html', '/admin.html', '/product-details.html', '/confirmation.html'];
+    const pagePaths = ['/', '/product.html', '/about.html', '/contact.html', '/account.html', '/cart.html', '/checkout.html', '/admin.html', '/product-details.html', '/confirmation.html', '/favorites.html'];
     for (const page of pagePaths.slice(1)) {
       const res = await fetch(BASE + page);
       check(`page ${page} serves 200`, res.status === 200);
@@ -174,6 +178,8 @@ async function testI18n() {
       return new Set(srcs).size === srcs.length;
     }));
     check('menu button is wired with ARIA controls, not inline JS', allHtml.every((h) => /class="menu-icon menu-btn"[^>]*aria-controls="MenuItems"/.test(h)));
+    check('every page has a favorites link with count badge', allHtml.every((h) => h.includes('class="favorites-wrap"') && h.includes('id="favorites-count"')));
+    check('product page has no rating sort option', !(await (await fetch(BASE + '/product.html')).text()).includes('sort_rating'));
     const cssText = await (await fetch(BASE + '/css/style.css')).text();
     check('stylesheet supports mobile menu open state', cssText.includes('nav ul.open'));
     check('stylesheet styles pagination buttons and skip link', cssText.includes('.page-btn button') && cssText.includes('.skip-link'));
@@ -238,6 +244,43 @@ async function testI18n() {
     check('logged-out session is invalid', r.data.user === null, JSON.stringify(r.data));
     r = await user.fetch('/api/auth/login', { method: 'POST', body: { email: 'e2e@example.com', password: 'secret123' } });
     check('login with existing account succeeds', r.status === 200 && r.data.user.email === 'e2e@example.com');
+
+    // --- favorites (signed-in only) ---
+    const guestFav = new Jar();
+    r = await guestFav.fetch('/api/favorites');
+    check('guest favorites list rejected (401)', r.status === 401);
+    r = await guestFav.fetch('/api/favorites/1', { method: 'PUT', body: {} });
+    check('guest add favorite rejected (401)', r.status === 401);
+    r = await guestFav.fetch('/api/favorites/1', { method: 'DELETE' });
+    check('guest remove favorite rejected (401)', r.status === 401);
+    r = await guestFav.fetch('/api/favorites/count');
+    check('guest favorite count is zero', r.status === 200 && r.data.count === 0);
+    r = await user.fetch('/api/favorites?lang=en');
+    check('new user has no favorites yet', r.status === 200 && r.data.items.length === 0 && r.data.count === 0);
+    r = await user.fetch('/api/favorites/1', { method: 'PUT', body: {} });
+    check('signed-in user adds favorite', r.status === 200 && r.data.favorited === true && r.data.count === 1);
+    r = await user.fetch('/api/favorites/1', { method: 'PUT', body: {} });
+    check('adding same favorite is idempotent', r.data.favorited === true && r.data.count === 1);
+    r = await user.fetch('/api/products/1?lang=en');
+    check('product detail marks favorite for its owner', r.data.product.favorite === true);
+    r = await guestFav.fetch('/api/products/1?lang=en');
+    check('product detail stays unfavorited for guests', r.data.product.favorite === false);
+    r = await user.fetch('/api/favorites?lang=ar');
+    check('favorites list localizes Arabic names and marks favorite', r.data.items.length === 1 && /[\u0600-\u06FF]/.test(r.data.items[0].name) && r.data.items[0].favorite === true);
+    r = await user.fetch('/api/favorites/count');
+    check('favorite count reflects saved item', r.data.count === 1);
+    r = await user.fetch('/api/favorites/999', { method: 'PUT', body: {} });
+    check('favoriting missing product is 404', r.status === 404);
+    r = await user.fetch('/api/favorites/abc', { method: 'PUT', body: {} });
+    check('favoriting invalid product id is 404', r.status === 404);
+    r = await user.fetch('/api/auth/logout', { method: 'POST', body: {} });
+    r = await user.fetch('/api/auth/login', { method: 'POST', body: { email: 'e2e@example.com', password: 'secret123' } });
+    r = await user.fetch('/api/favorites/count');
+    check('favorites persist across logout and login', r.status === 200 && r.data.count === 1);
+    r = await user.fetch('/api/favorites/1', { method: 'DELETE' });
+    check('signed-in user removes favorite', r.status === 200 && r.data.favorited === false && r.data.count === 0);
+    r = await user.fetch('/api/favorites/1', { method: 'DELETE' });
+    check('removing a missing favorite is idempotent', r.status === 200 && r.data.count === 0);
 
     // --- COD order ---
     const before = (await guest.fetch('/api/products/1')).data.product.stock;
@@ -322,7 +365,7 @@ async function testI18n() {
     const newProduct = {
       name_en: 'Test Product <script>alert(1)</script>', name_ar: 'منتج اختبار',
       description_en: 'A test abaya', description_ar: 'عباية تجريبية',
-      price: 12345, compare_at: 15000, rating: 4.5, reviews: 3,
+      price: 12345, compare_at: 15000,
       category: 'classic', image: 'images/Products/prod1.jpg', stock: 5,
       featured: true, latest: false,
     };
@@ -335,6 +378,9 @@ async function testI18n() {
     const createdProductId = r.data.product.id;
     r = await guest.fetch(`/api/products/${createdProductId}`);
     check('created product is readable publicly', r.status === 200 && r.data.product.price === 12345 && r.data.product.onSale === true);
+    check('created product response omits rating fields', !('rating' in r.data.product) && !('reviews' in r.data.product));
+    r = await user.fetch(`/api/favorites/${createdProductId}`, { method: 'PUT', body: {} });
+    check('user favorites the new product', r.status === 200 && r.data.count === 1);
     r = await admin.fetch(`/api/admin/products/${createdProductId}`, {
       method: 'PUT',
       body: { ...newProduct, price: 13000, stock: 0 },
@@ -346,6 +392,8 @@ async function testI18n() {
     check('admin deletes product', r.status === 200 && r.data.ok === true);
     r = await guest.fetch(`/api/products/${createdProductId}`);
     check('deleted product is 404', r.status === 404);
+    r = await user.fetch('/api/favorites');
+    check('deleting a product removes it from favorites', r.status === 200 && r.data.items.length === 0 && r.data.count === 0);
     r = await admin.fetch('/api/admin/products/abc', { method: 'DELETE' });
     check('non-numeric admin product id is 404', r.status === 404, `got ${r.status}`);
 
