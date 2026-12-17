@@ -6,7 +6,7 @@
     var data = null;
     try { data = JSON.parse(sessionStorage.getItem('as_order') || 'null'); } catch (e) {}
     if (!data || !data.order) {
-      box.innerHTML = '<p class="no-results">' + I18N.t('no_orders') + '<br><br>' +
+      box.innerHTML = '<p class="no-results">' + I18N.t('order_not_found') + '<br><br>' +
         '<a class="btn" href="product.html">' + I18N.t('cart_empty_btn') + ' &#8594;</a></p>';
       return;
     }
@@ -19,7 +19,7 @@
     }).join('');
     box.innerHTML =
       '<div class="confirmation-box">' +
-        '<i class="fa-solid fa-circle-check confirmation-icon"></i>' +
+        '<i class="fa-solid fa-circle-check confirmation-icon" aria-hidden="true"></i>' +
         '<h2>' + I18N.t('order_placed_title') + '</h2>' +
         '<p>' + I18N.t('order_number') + ': <strong>#' + o.id + '</strong></p>' +
         '<p>' + I18N.t('order_placed_sub') + '</p>' +
@@ -28,7 +28,7 @@
           I18N.formatPrice(o.subtotal) + '</span></div>' +
         '<p class="cart-note">' + I18N.t('cart_note') + '</p>' +
         '<a class="btn whatsapp-btn" href="' + Store.esc(data.whatsappUrl) + '" target="_blank" rel="noopener">' +
-          '<i class="fa-brands fa-whatsapp"></i> ' + I18N.t('contact_send_whatsapp') + '</a> ' +
+          '<i class="fa-brands fa-whatsapp" aria-hidden="true"></i> ' + I18N.t('contact_send_whatsapp') + '</a> ' +
         '<a class="btn btn-secondary" href="index.html">' + I18N.t('back_home') + '</a>' +
       '</div>';
   }

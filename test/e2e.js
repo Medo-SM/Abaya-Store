@@ -5,11 +5,14 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const vm = require('vm');
 
 const PORT = 3199;
 const BASE = `http://127.0.0.1:${PORT}`;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'abaya-test-'));
 const dbPath = path.join(tmpDir, 'test.db');
+const uploadDir = path.join(__dirname, '..', 'images', 'uploads');
+const createdUploads = [];
 
 let passed = 0;
 function check(name, cond, extra) {
@@ -21,12 +24,16 @@ function check(name, cond, extra) {
 class Jar {
   constructor() { this.map = new Map(); }
   async fetch(urlPath, opts = {}) {
-    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    const isForm = typeof FormData !== 'undefined' && opts.formData instanceof FormData;
+    const headers = {
+      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+      ...(opts.headers || {}),
+    };
     if (this.map.size) headers.cookie = [...this.map.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await fetch(BASE + urlPath, {
       method: opts.method || 'GET',
       headers,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body: isForm ? opts.formData : (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
     });
     (res.headers.getSetCookie ? res.headers.getSetCookie() : []).forEach((c) => {
       const pair = c.split(';')[0];
@@ -34,7 +41,7 @@ class Jar {
       if (i > 0) this.map.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
     });
     const data = await res.json().catch(() => ({}));
-    return { status: res.status, data };
+    return { status: res.status, data, headers: res.headers };
   }
 }
 
@@ -48,6 +55,56 @@ async function waitForServer(child) {
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error('server did not start in time');
+}
+
+// 1x1 transparent PNG
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+);
+
+async function testI18n() {
+  // Static symmetry check: every key in English exists in Arabic and vice versa.
+  const code = fs.readFileSync(path.join(__dirname, '..', 'js', 'i18n.js'), 'utf8');
+  const sandbox = {
+    window: {},
+    localStorage: { getItem: () => null, setItem: () => {} },
+    document: {
+      addEventListener: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      documentElement: {},
+    },
+  };
+  vm.runInNewContext(code, sandbox);
+  const dict = sandbox.window.I18N.dict;
+  const en = Object.keys(dict.en).sort();
+  const ar = Object.keys(dict.ar).sort();
+  check('i18n dictionaries have identical key sets', JSON.stringify(en) === JSON.stringify(ar),
+    `en=${en.length} ar=${ar.length}`);
+  check('i18n values are non-empty in both languages',
+    en.every((k) => dict.en[k] && dict.ar[k]));
+
+  // Every key referenced statically in the HTML and JS must exist.
+  const files = [
+    'index.html', 'product.html', 'product-details.html', 'cart.html', 'checkout.html',
+    'account.html', 'confirmation.html', 'about.html', 'contact.html', 'admin.html',
+  ];
+  const referenced = new Set();
+  for (const f of files) {
+    const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    for (const m of s.matchAll(/data-i18n(?:-html|-ph|-alt|-title|-aria)?="([a-z0-9_]+)"/g)) {
+      referenced.add(m[1]);
+    }
+  }
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'js'))) {
+    if (!f.endsWith('.js') || f === 'i18n.js') continue;
+    const s = fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8');
+    for (const m of s.matchAll(/I18N\.t\('([a-z0-9_]+)'/g)) referenced.add(m[1]);
+  }
+  // Keys ending in "_" are prefixes for dynamic lookups (cat_, status_, title_).
+  const missing = [...referenced].filter((k) => !k.endsWith('_') && !dict.en[k]);
+  check('all statically referenced i18n keys exist', missing.length === 0, missing.join(', '));
 }
 
 (async () => {
@@ -66,6 +123,9 @@ async function waitForServer(child) {
     const user = new Jar();
     const admin = new Jar();
 
+    // --- static frontend invariants ---
+    await testI18n();
+
     // --- catalogue ---
     let r = await guest.fetch('/api/products?perPage=48');
     check('catalogue has 8 products', r.data.total === 8, JSON.stringify(r.data.total));
@@ -75,44 +135,134 @@ async function waitForServer(child) {
     check('4 latest products', r.data.total === 4);
     r = await guest.fetch('/api/products?sort=price-asc&perPage=1');
     check('price-asc starts at 25,000 YER', r.data.products[0].price === 25000);
+    r = await guest.fetch('/api/products?sort=price-desc&perPage=1');
+    check('price-desc starts at 38,000 YER', r.data.products[0].price === 38000);
+    r = await guest.fetch('/api/products?category=classic&perPage=48');
+    check('classic category has 2 products', r.data.total === 2, JSON.stringify(r.data.total));
+    r = await guest.fetch('/api/products?perPage=3&page=2');
+    check('pagination page 2 returns 3 products', r.data.products.length === 3 && r.data.page === 2 && r.data.pages === 3);
+    r = await guest.fetch('/api/products?q=Silver&perPage=48');
+    check('search finds Silver Mist abaya', r.data.total === 1 && r.data.products[0].id === 1);
+    r = await guest.fetch('/api/products?q=zzz-no-match&perPage=48');
+    check('unmatched search returns 0 products', r.data.total === 0);
     r = await guest.fetch('/api/products?lang=ar&perPage=1');
     check('arabic product name returned', /[\u0600-\u06FF]/.test(r.data.products[0].name), r.data.products[0].name);
     r = await guest.fetch('/api/products/999');
     check('missing product is 404', r.status === 404);
+    r = await guest.fetch('/api/products/abc');
+    check('non-numeric product id is 404', r.status === 404, `got ${r.status}`);
+    r = await guest.fetch('/api/categories');
+    check('categories endpoint returns 4 categories', r.data.categories.length === 4, JSON.stringify(r.data.categories));
     const home = await (await fetch(BASE + '/')).text();
     check('home page renders product containers', home.includes('featured-products') && home.includes('latest-products'));
-    for (const page of ['/product.html', '/about.html', '/contact.html', '/account.html', '/cart.html', '/checkout.html']) {
+    const pagePaths = ['/', '/product.html', '/about.html', '/contact.html', '/account.html', '/cart.html', '/checkout.html', '/admin.html', '/product-details.html', '/confirmation.html'];
+    for (const page of pagePaths.slice(1)) {
       const res = await fetch(BASE + page);
       check(`page ${page} serves 200`, res.status === 200);
     }
+    // Static HTML accessibility/CSP invariants across every page
+    const pagesHtml = {};
+    for (const page of pagePaths) {
+      pagesHtml[page] = page === '/' ? home : await (await fetch(BASE + page)).text();
+    }
+    const allHtml = Object.values(pagesHtml);
+    check('no inline event handlers remain in HTML', allHtml.every((h) => !/\son[a-z]+\s*=/i.test(h)));
+    check('every image has an alt attribute', allHtml.every((h) => (h.match(/<img\b[^>]*>/gi) || []).every((tag) => /\salt\s*=/.test(tag))));
+    check('every page has a skip link and main landmark', allHtml.every((h) => h.includes('class="skip-link"') && h.includes('<main id="main-content">')));
+    check('no page loads the same script twice', allHtml.every((h) => {
+      const srcs = (h.match(/<script\b[^>]*\bsrc="([^"]+)"/gi) || []).map((s) => s.match(/src="([^"]+)"/)[1]);
+      return new Set(srcs).size === srcs.length;
+    }));
+    check('menu button is wired with ARIA controls, not inline JS', allHtml.every((h) => /class="menu-icon menu-btn"[^>]*aria-controls="MenuItems"/.test(h)));
+    const cssText = await (await fetch(BASE + '/css/style.css')).text();
+    check('stylesheet supports mobile menu open state', cssText.includes('nav ul.open'));
+    check('stylesheet styles pagination buttons and skip link', cssText.includes('.page-btn button') && cssText.includes('.skip-link'));
 
-    // --- guest cart + register merges it ---
+    // --- security & hardening ---
+    const homeRes = await fetch(BASE + '/');
+    check('security header nosniff present', homeRes.headers.get('x-content-type-options') === 'nosniff');
+    const csp = homeRes.headers.get('content-security-policy') || '';
+    check('security header CSP present', csp.includes("default-src 'self'"));
+    check('CSP blocks inline scripts and allows CDN fonts', csp.includes("script-src 'self'") && !csp.includes("script-src 'self' 'unsafe-inline'") && csp.includes('font-src') && csp.includes('https://cdn.jsdelivr.net'));
+    check('security header frame options present', homeRes.headers.get('x-frame-options') === 'SAMEORIGIN');
+    check('security header referrer policy present', homeRes.headers.get('referrer-policy') === 'strict-origin-when-cross-origin');
+    check('x-powered-by header hidden', homeRes.headers.get('x-powered-by') === null);
+    for (const blocked of ['/server.js', '/db.js', '/package.json', '/data/products.json', '/data/shop.db', '/test/e2e.js']) {
+      const res = await fetch(BASE + blocked);
+      check(`private file ${blocked} is not served`, res.status === 404, `got ${res.status}`);
+    }
+
+    // --- guest cart + auth validation ---
     r = await guest.fetch('/api/cart', { method: 'POST', body: { productId: 1, size: 'M', quantity: 2 } });
     check('guest adds to cart (subtotal 68,000)', r.data.subtotal === 68000, JSON.stringify(r.data.subtotal));
+    const cartItemId = r.data.items[0].cartId;
     r = await guest.fetch('/api/cart', { method: 'POST', body: { productId: 1, size: 'M', quantity: 0 } });
     check('quantity 0 rejected', r.status === 400);
+    r = await guest.fetch('/api/cart', { method: 'POST', body: { productId: 1, size: 'XXL', quantity: 1 } });
+    check('invalid size rejected', r.status === 400);
+    r = await guest.fetch('/api/cart', { method: 'POST', body: { productId: 999, size: 'M', quantity: 1 } });
+    check('adding missing product rejected', r.status === 404);
     r = await guest.fetch('/api/cart/count');
     check('cart count persisted for guest', r.data.count === 2);
+    r = await guest.fetch(`/api/cart/items/${cartItemId}`, { method: 'PATCH', body: { quantity: 3 } });
+    check('cart quantity can be updated (subtotal 102,000)', r.data.subtotal === 102000, JSON.stringify(r.data));
+    r = await guest.fetch(`/api/cart/items/${cartItemId}`, { method: 'PATCH', body: { quantity: 2 } });
+    check('cart quantity restored (subtotal 68,000)', r.data.subtotal === 68000);
+    r = await guest.fetch('/api/cart/items/abc', { method: 'PATCH', body: { quantity: 1 } });
+    check('non-numeric cart item id rejected with 404', r.status === 404, `got ${r.status}`);
+    r = await guest.fetch('/api/cart/items/9999', { method: 'DELETE' });
+    check('deleting missing cart item is 404', r.status === 404);
+    r = await guest.fetch('/api/auth/me');
+    check('anonymous /api/auth/me returns no user', r.data.user === null);
     r = await user.fetch('/api/auth/register', { method: 'POST', body: { name: 'E2E User', email: 'e2e@example.com', password: 'secret123' } });
+    check('register succeeds', r.status === 200 && r.data.user && r.data.user.role === 'customer', JSON.stringify(r.data));
     // register with the *guest* jar to prove merge: use guest jar for login instead
     r = await guest.fetch('/api/auth/register', { method: 'POST', body: { name: 'Second User', email: 'merge@example.com', password: 'secret123' } });
-    check('register succeeds', r.status === 200 && r.data.user && r.data.user.role === 'customer', JSON.stringify(r.data));
+    check('register succeeds (guest merge user)', r.status === 200 && r.data.user && r.data.user.role === 'customer', JSON.stringify(r.data));
     check('guest cart merged on register', r.data.cart && r.data.cart.count === 2, JSON.stringify(r.data.cart));
     r = await guest.fetch('/api/auth/register', { method: 'POST', body: { name: 'Dup', email: 'merge@example.com', password: 'secret123' } });
     check('duplicate email rejected with 409', r.status === 409);
+    r = await guest.fetch('/api/auth/register', { method: 'POST', body: { name: 'Weak', email: 'weak@example.com', password: '123' } });
+    check('short password rejected with 400', r.status === 400);
+    r = await guest.fetch('/api/auth/register', { method: 'POST', body: { name: 'Bad Email', email: 'not-an-email', password: 'secret123' } });
+    check('invalid email rejected with 400', r.status === 400);
     r = await guest.fetch('/api/auth/login', { method: 'POST', body: { email: 'merge@example.com', password: 'wrong-password' } });
     check('wrong password rejected with 401', r.status === 401);
 
+    // --- account session lifecycle (separate user jar) ---
+    r = await user.fetch('/api/orders/mine');
+    check('logged-in user has no orders yet', r.status === 200 && r.data.orders.length === 0);
+    r = await user.fetch('/api/auth/logout', { method: 'POST', body: {} });
+    check('logout succeeds', r.status === 200 && r.data.ok === true);
+    r = await user.fetch('/api/auth/me');
+    check('logged-out session is invalid', r.data.user === null, JSON.stringify(r.data));
+    r = await user.fetch('/api/auth/login', { method: 'POST', body: { email: 'e2e@example.com', password: 'secret123' } });
+    check('login with existing account succeeds', r.status === 200 && r.data.user.email === 'e2e@example.com');
+
     // --- COD order ---
     const before = (await guest.fetch('/api/products/1')).data.product.stock;
+    const beforeSold = (await guest.fetch('/api/products/1')).data.product.sold;
+    r = await user.fetch('/api/orders', {
+      method: 'POST',
+      body: { name: 'E2E User', phone: '770123456', governorate: 'Aden', city: 'Crater', address: 'Street 1, Building 2', locale: 'en' },
+    });
+    check('order with empty cart rejected', r.status === 400, JSON.stringify(r.data));
+    r = await guest.fetch('/api/orders', {
+      method: 'POST',
+      body: { name: 'E2E User', phone: '770123456', governorate: 'Nowhere', city: 'Crater', address: 'Street 1, Building 2', locale: 'en' },
+    });
+    check('unknown governorate rejected', r.status === 400, JSON.stringify(r.data));
     r = await guest.fetch('/api/orders', {
       method: 'POST',
       body: { name: 'E2E User', phone: '770123456', governorate: 'Aden', city: 'Crater', address: 'Street 1, Building 2', locale: 'en', subtotal: 1 },
     });
     check('order placed with server-side subtotal 68,000', r.status === 201 && r.data.order.subtotal === 68000, JSON.stringify(r.data));
-    check('WhatsApp URL contains order', r.data.whatsappUrl && r.data.whatsappUrl.includes('wa.me/') && decodeURIComponent(r.data.whatsappUrl).includes(`#${r.data.order.id}`));
+    const firstOrderId = r.data.order.id;
+    check('WhatsApp URL contains order', r.data.whatsappUrl && r.data.whatsappUrl.includes('wa.me/') && decodeURIComponent(r.data.whatsappUrl).includes(`#${firstOrderId}`));
     const after = (await guest.fetch('/api/products/1')).data.product.stock;
     check('stock decremented by order', after === before - 2, `${before} -> ${after}`);
+    const afterSold = (await guest.fetch('/api/products/1')).data.product.sold;
+    check('sold count incremented by order', afterSold === beforeSold + 2, `${beforeSold} -> ${afterSold}`);
     r = await guest.fetch('/api/cart/count');
     check('cart cleared after order', r.data.count === 0);
     r = await guest.fetch('/api/orders', { method: 'POST', body: { name: 'X Y', phone: '12', governorate: 'Aden', address: 'Some street address' } });
@@ -121,17 +271,127 @@ async function waitForServer(child) {
     // --- admin ---
     r = await admin.fetch('/api/admin/orders');
     check('anonymous admin API rejected (401)', r.status === 401);
+    r = await user.fetch('/api/admin/orders');
+    check('non-admin admin API rejected (403)', r.status === 403);
+    r = await user.fetch('/api/admin/products', { method: 'POST', body: { name_en: 'Nope', name_ar: 'لا' } });
+    check('non-admin product create rejected (403)', r.status === 403);
     r = await admin.fetch('/api/auth/login', { method: 'POST', body: { email: 'admin@abayastore.local', password: 'testadmin123' } });
     check('admin login works', r.status === 200 && r.data.user.role === 'admin');
     r = await admin.fetch('/api/admin/orders');
     check('admin sees the order', r.data.orders && r.data.orders.length === 1 && r.data.orders[0].subtotal === 68000);
     const orderId = r.data.orders[0].id;
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'bogus' } });
+    check('invalid order status rejected', r.status === 400);
+    r = await admin.fetch('/api/admin/orders/9999', { method: 'PATCH', body: { status: 'confirmed' } });
+    check('updating missing order is 404', r.status === 404);
     r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'confirmed' } });
     check('admin updates order status', r.data.order && r.data.order.status === 'confirmed');
-    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '967770111222' } });
+
+    // cancellation restores stock/sold, un-cancelling deducts them again
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'cancelled' } });
+    check('admin cancels order', r.data.order && r.data.order.status === 'cancelled');
+    let prod1 = (await guest.fetch('/api/products/1')).data.product;
+    check('cancelling restores stock', prod1.stock === before, `expected ${before}, got ${prod1.stock}`);
+    check('cancelling restores sold count', prod1.sold === beforeSold, `expected ${beforeSold}, got ${prod1.sold}`);
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'confirmed' } });
+    check('admin re-confirms cancelled order', r.data.order && r.data.order.status === 'confirmed');
+    prod1 = (await guest.fetch('/api/products/1')).data.product;
+    check('un-cancelling deducts stock again', prod1.stock === before - 2 && prod1.sold === beforeSold + 2,
+      `stock=${prod1.stock} sold=${prod1.sold}`);
+
+    // Arabic order + admin status filter
+    r = await user.fetch('/api/cart', { method: 'POST', body: { productId: 7, size: 'L', quantity: 1 } });
+    check('user adds product 7', r.status === 200 && r.data.count === 1);
+    r = await user.fetch('/api/orders', {
+      method: 'POST',
+      body: { name: 'مستخدم تجريبي', phone: '771234567', governorate: "Sana'a City", city: 'صنعاء', address: 'شارع الزبيري، مبنى 5', locale: 'ar' },
+    });
+    check('Arabic order placed', r.status === 201 && r.data.order.locale === 'ar' && r.data.order.subtotal === 25000, JSON.stringify(r.data));
+    const arabicOrderId = r.data.order.id;
+    const waDecoded = decodeURIComponent(r.data.whatsappUrl);
+    check('Arabic WhatsApp message uses Arabic governorate and currency',
+      waDecoded.includes('مدينة صنعاء') && waDecoded.includes('ر.ي.') && waDecoded.includes('طلب جديد'), waDecoded);
+    r = await admin.fetch('/api/admin/orders?status=new');
+    check('admin can filter orders by status', r.data.orders.length === 1 && r.data.orders[0].id === arabicOrderId, JSON.stringify(r.data.orders.map((o) => o.id)));
+    r = await admin.fetch('/api/admin/orders?status=delivered');
+    check('filtering by a status with no orders returns empty', r.data.orders.length === 0);
+    r = await user.fetch('/api/orders/mine');
+    check('user order history returns the Arabic order', r.data.orders.length === 1 && r.data.orders[0].id === arabicOrderId);
+
+    // admin product CRUD
+    const newProduct = {
+      name_en: 'Test Product <script>alert(1)</script>', name_ar: 'منتج اختبار',
+      description_en: 'A test abaya', description_ar: 'عباية تجريبية',
+      price: 12345, compare_at: 15000, rating: 4.5, reviews: 3,
+      category: 'classic', image: 'images/Products/prod1.jpg', stock: 5,
+      featured: true, latest: false,
+    };
+    r = await admin.fetch('/api/admin/products', { method: 'POST', body: { ...newProduct, name_ar: '' } });
+    check('product create validates required fields', r.status === 400);
+    r = await admin.fetch('/api/admin/products', { method: 'POST', body: { ...newProduct, image: '../server.js' } });
+    check('product create rejects path traversal image', r.status === 400);
+    r = await admin.fetch('/api/admin/products', { method: 'POST', body: newProduct });
+    check('admin creates product', r.status === 201 && r.data.product && r.data.product.id > 8, JSON.stringify(r.data));
+    const createdProductId = r.data.product.id;
+    r = await guest.fetch(`/api/products/${createdProductId}`);
+    check('created product is readable publicly', r.status === 200 && r.data.product.price === 12345 && r.data.product.onSale === true);
+    r = await admin.fetch(`/api/admin/products/${createdProductId}`, {
+      method: 'PUT',
+      body: { ...newProduct, price: 13000, stock: 0 },
+    });
+    check('admin updates product', r.status === 200 && r.data.product.price === 13000 && r.data.product.stock === 0);
+    r = await guest.fetch(`/api/products/${createdProductId}`);
+    check('product update reflected publicly', r.data.product.price === 13000 && r.data.product.stock === 0);
+    r = await admin.fetch(`/api/admin/products/${createdProductId}`, { method: 'DELETE' });
+    check('admin deletes product', r.status === 200 && r.data.ok === true);
+    r = await guest.fetch(`/api/products/${createdProductId}`);
+    check('deleted product is 404', r.status === 404);
+    r = await admin.fetch('/api/admin/products/abc', { method: 'DELETE' });
+    check('non-numeric admin product id is 404', r.status === 404, `got ${r.status}`);
+
+    // admin upload validation
+    const fdGood = new FormData();
+    fdGood.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'tiny.png');
+    r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdGood });
+    check('admin uploads a valid PNG', r.status === 200 && /^images\/uploads\/.+\.png$/.test(r.data.image || ''), JSON.stringify(r.data));
+    const uploadedImage = r.data.image;
+    if (uploadedImage) createdUploads.push(path.join(__dirname, '..', uploadedImage));
+    const imgRes = await fetch(BASE + '/' + uploadedImage);
+    check('uploaded image is served with image/png', imgRes.status === 200 && (imgRes.headers.get('content-type') || '').startsWith('image/png'));
+    const fdSvg = new FormData();
+    fdSvg.append('image', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: 'image/svg+xml' }), 'x.svg');
+    r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdSvg });
+    check('SVG upload rejected', r.status === 400, JSON.stringify(r.data));
+    const fdFake = new FormData();
+    fdFake.append('image', new Blob(['not really a png'], { type: 'image/png' }), 'fake.png');
+    r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdFake });
+    check('fake PNG (wrong magic bytes) rejected', r.status === 400, JSON.stringify(r.data));
+    const fdNonAdmin = new FormData();
+    fdNonAdmin.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'tiny.png');
+    r = await guest.fetch('/api/admin/upload', { method: 'POST', formData: fdNonAdmin });
+    check('non-admin upload rejected (403)', r.status === 403);
+    const anon = new Jar();
+    r = await anon.fetch('/api/admin/upload', { method: 'POST', formData: fdNonAdmin });
+    check('anonymous upload rejected (401)', r.status === 401);
+
+    // settings
+    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '123' } });
+    check('invalid WhatsApp number rejected', r.status === 400);
+    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '967770111222', shop_name: 'Abaya Store' } });
     check('admin sets WhatsApp number', r.data.whatsapp_number === '967770111222');
     r = await guest.fetch('/api/settings');
     check('public settings reflect new number, no longer placeholder', r.data.whatsapp_number === '967770111222' && r.data.whatsapp_placeholder === false, JSON.stringify(r.data));
+
+    // --- auth rate limit last (shares IP with earlier logins) ---
+    const rl = new Jar();
+    let saw429 = false;
+    for (let i = 0; i < 15; i++) {
+      r = await rl.fetch('/api/auth/login', { method: 'POST', body: { email: 'nobody@example.com', password: 'wrong' } });
+      if (r.status === 429) { saw429 = true; break; }
+    }
+    check('repeated failed logins are rate limited (429)', saw429);
+    r = await guest.fetch('/api/products?perPage=1');
+    check('public API still works after auth rate limit', r.status === 200);
 
     console.log(`\nAll ${passed} checks passed.`);
   } catch (e) {
@@ -141,5 +401,6 @@ async function waitForServer(child) {
   } finally {
     child.kill('SIGTERM');
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    createdUploads.forEach((f) => { try { fs.rmSync(f, { force: true }); } catch (e) {} });
   }
 })();

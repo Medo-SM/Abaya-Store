@@ -7,15 +7,13 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=TASA+Explorer:wght@400..800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.6.0/css/fontawesome.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=BBH+Sans+Bartle&family=Figtree:ital,wght@0,300..900;1,300..900&family=Noto+Kufi+Arabic:wght@400..800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 
 </head>
 <body>
-
+<a class="skip-link" href="#main-content" data-i18n="skip_to_content">Skip to content</a>
+<header class="site-header">
     <div class="container">
         <div class="navbar">
             <div class="logo">
@@ -32,11 +30,13 @@
             </nav>
             <button type="button" class="lang-toggle" aria-label="Switch language / تبديل اللغة">العربية</button>
             <a class="cart-wrap" href="cart.html"><img src="images/cartIcon.png" width="30px" height="30px" alt="Cart"><span id="cart-count">0</span></a>
-            <button type="button" class="menu-icon menu-btn" onclick="menutoggle()" aria-label="Toggle menu" aria-expanded="false"><img src="images/menu.png" alt=""></button>
+            <button type="button" class="menu-icon menu-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="MenuItems" data-i18n-aria="menu_toggle"><img src="images/menu.png" alt=""></button>
         </div>
 
     </div>
+</header>
 
+<main id="main-content">
 <div class="small-container">
 
     <div class="row row-2">
@@ -55,15 +55,17 @@
         </div>
     </div>
 
-    <p class="results-count" id="results-count"></p>
+    <p class="results-count" id="results-count" role="status" aria-live="polite"></p>
     <div class="row" id="product-grid"></div>
 
-    <div class="page-btn" id="pagination"></div>
+    <nav class="page-btn" id="pagination" aria-label="Pagination" data-i18n-aria="pagination_label"></nav>
 </div>
 
 
 
-  <!-- ----------------------------footer------------------------ -->
+  </main>
+
+<!-- ----------------------------footer------------------------ -->
 
   <div class="footer">
     <div class="container">
@@ -72,12 +74,12 @@
                 <h3 data-i18n="footer_download">Download Our App</h3>
                 <p data-i18n="footer_download_sub">Download App for Android and ios mobile phone</p>
                 <div class="app-logo">
-                    <img src="images/play store.png">
-                    <img src="images/app-store.png">
+                    <img src="images/play store.png" alt="Get it on Google Play" width="116" height="40" loading="lazy" decoding="async">
+                    <img src="images/app-store.png" alt="Download on the App Store" width="80" height="40" loading="lazy" decoding="async">
                 </div>
             </div>
             <div class="footer-col-2">
-                <img src="images/logo3.svg">
+                <img src="images/logo3.svg" alt="Abaya Store" width="150" height="80" loading="lazy" decoding="async">
                 <p data-i18n="footer_about">Empowering elegance - crafting timeless abayas that blend tradition with modern style</p>
             </div>
             <div class="footer-col-3">
@@ -98,7 +100,7 @@
             </div>
         </div>
         <hr>
-        <p class="Copyright" data-i18n="footer_rights" data-i18n-vars='{"year": 2025}'>Copyright 2025 - Mohammed Alsmawi</p>
+        <p class="Copyright" data-i18n="footer_rights">Copyright 2026 - Mohammed Alsmawi</p>
     </div>
   </div>
 

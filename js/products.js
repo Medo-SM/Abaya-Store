@@ -1,5 +1,6 @@
 // Product listing page: search, category, sort, pagination (all via API).
 (function () {
+  var SORT_VALUES = ['default', 'price-asc', 'price-desc', 'popularity', 'rating', 'sale'];
   var state = { page: 1, perPage: 8, sort: 'default', category: '', q: '' };
   var grid, pagination, metaEl, sortSel, catSel, searchEl;
   var debounce = null;
@@ -9,7 +10,7 @@
       .then(function (data) {
         var html = '<option value="">' + I18N.t('all_categories') + '</option>';
         data.categories.forEach(function (c) {
-          html += '<option value="' + c.category + '"' + (state.category === c.category ? ' selected' : '') + '>' +
+          html += '<option value="' + Store.esc(c.category) + '"' + (state.category === c.category ? ' selected' : '') + '>' +
             I18N.t('cat_' + c.category) + ' (' + c.count + ')</option>';
         });
         catSel.innerHTML = html;
@@ -17,12 +18,26 @@
       .catch(function () {});
   }
 
+  function syncUrl() {
+    var params = new URLSearchParams();
+    if (state.category) params.set('category', state.category);
+    if (state.sort && state.sort !== 'default') params.set('sort', state.sort);
+    if (state.q) params.set('q', state.q);
+    if (state.page > 1) params.set('page', state.page);
+    var qs = params.toString();
+    if (window.history && history.replaceState) {
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    }
+  }
+
   function load() {
-    var qs = 'page=' + state.page + '&perPage=' + state.perPage + '&sort=' + state.sort +
+    var qs = 'page=' + state.page + '&perPage=' + state.perPage + '&sort=' + encodeURIComponent(state.sort) +
       '&lang=' + I18N.getLang();
     if (state.category) qs += '&category=' + encodeURIComponent(state.category);
     if (state.q) qs += '&q=' + encodeURIComponent(state.q);
 
+    syncUrl();
+    grid.setAttribute('aria-busy', 'true');
     grid.innerHTML = '<p class="no-results">' + I18N.t('loading') + '</p>';
     return Store.api('/api/products?' + qs)
       .then(function (data) {
@@ -35,24 +50,52 @@
         renderPagination(data);
       })
       .catch(function () {
-        grid.innerHTML = '<p class="no-results">' + I18N.t('no_products') + '</p>';
+        grid.innerHTML = '<p class="no-results">' + I18N.t('error_generic') + '</p>';
+      })
+      .then(function () {
+        grid.setAttribute('aria-busy', 'false');
       });
   }
 
+  function pageButton(page, label, text, active) {
+    return '<button type="button" data-page="' + page + '"' +
+      (active ? ' class="active" aria-current="page"' : '') +
+      ' aria-label="' + Store.esc(label) + '">' + text + '</button>';
+  }
+
   function renderPagination(data) {
-    var html = '';
-    for (var i = 1; i <= data.pages; i++) {
-      html += '<span data-page="' + i + '"' + (i === data.page ? ' class="active"' : '') + '>' + i + '</span>';
+    if (data.pages <= 1) {
+      pagination.innerHTML = '';
+      return;
     }
-    if (data.page < data.pages) html += '<span data-page="' + (data.page + 1) + '">&#8594;</span>';
+    var html = '';
+    if (data.page > 1) {
+      html += pageButton(data.page - 1, I18N.t('prev_page'), '<span class="arrow" aria-hidden="true">&#8592;</span>', false);
+    }
+    for (var i = 1; i <= data.pages; i++) {
+      html += pageButton(i, I18N.t('page_n', { n: i }), String(i), i === data.page);
+    }
+    if (data.page < data.pages) {
+      html += pageButton(data.page + 1, I18N.t('next_page'), '<span class="arrow" aria-hidden="true">&#8594;</span>', false);
+    }
     pagination.innerHTML = html;
-    pagination.querySelectorAll('span[data-page]').forEach(function (s) {
-      s.addEventListener('click', function () {
-        state.page = parseInt(s.getAttribute('data-page'), 10);
-        load();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    });
+  }
+
+  function goToPage(page) {
+    state.page = page;
+    load();
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  }
+
+  function readUrl() {
+    var params = new URLSearchParams(location.search);
+    state.category = params.get('category') || '';
+    var sort = params.get('sort') || 'default';
+    state.sort = SORT_VALUES.indexOf(sort) >= 0 ? sort : 'default';
+    state.q = params.get('q') || '';
+    var page = parseInt(params.get('page'), 10);
+    state.page = Number.isInteger(page) && page > 1 ? page : 1;
   }
 
   function init() {
@@ -64,16 +107,30 @@
     searchEl = document.getElementById('search-input');
     if (!grid) return;
 
-    var params = new URLSearchParams(location.search);
-    if (params.get('category')) state.category = params.get('category');
-    if (params.get('sort')) { state.sort = params.get('sort'); sortSel.value = state.sort; }
-    if (params.get('q')) { state.q = params.get('q'); searchEl.value = state.q; }
+    readUrl();
+    sortSel.value = state.sort;
+    searchEl.value = state.q;
 
-    sortSel.addEventListener('change', function () { state.sort = sortSel.value; state.page = 1; load(); });
+    sortSel.addEventListener('change', function () {
+      state.sort = SORT_VALUES.indexOf(sortSel.value) >= 0 ? sortSel.value : 'default';
+      state.page = 1;
+      load();
+    });
     catSel.addEventListener('change', function () { state.category = catSel.value; state.page = 1; load(); });
     searchEl.addEventListener('input', function () {
       clearTimeout(debounce);
       debounce = setTimeout(function () { state.q = searchEl.value.trim(); state.page = 1; load(); }, 300);
+    });
+    pagination.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-page]');
+      if (!btn) return;
+      goToPage(parseInt(btn.getAttribute('data-page'), 10));
+    });
+    window.addEventListener('popstate', function () {
+      readUrl();
+      sortSel.value = state.sort;
+      searchEl.value = state.q;
+      loadCategories().then(load);
     });
 
     loadCategories().then(load);

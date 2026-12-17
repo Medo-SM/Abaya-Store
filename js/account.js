@@ -1,6 +1,8 @@
 // Account page: login/register toggle (tutorial style), profile + order history.
 (function () {
   var LoginForm, RegForm, Indicator, errEl;
+  var currentMode = 'login';
+
   function fmtDate(v) {
     var d = new Date(String(v).replace(' ', 'T') + 'Z');
     if (isNaN(d)) return v;
@@ -10,20 +12,52 @@
 
   function showError(msg) { if (errEl) errEl.textContent = msg || ''; }
 
-  function showAuthView() {
-    document.getElementById('auth-view').style.display = '';
-    document.getElementById('profile-view').style.display = 'none';
-  }
-  function showProfile(user) {
-    document.getElementById('auth-view').style.display = 'none';
-    var view = document.getElementById('profile-view');
-    view.style.display = '';
-    document.getElementById('welcome-text').textContent = I18N.t('welcome', { name: user.name });
-    document.getElementById('admin-link').style.display = user.role === 'admin' ? '' : 'none';
-    loadOrders(user);
+  function setInactive(form, inactive) {
+    form.inert = inactive;
+    if (inactive) form.setAttribute('aria-hidden', 'true');
+    else form.removeAttribute('aria-hidden');
   }
 
-  function loadOrders(user) {
+  function dirSign() { return document.documentElement.dir === 'rtl' ? -1 : 1; }
+
+  function setMode(mode) {
+    currentMode = mode === 'register' ? 'register' : 'login';
+    var d = dirSign();
+    var showRegister = currentMode === 'register';
+    LoginForm.style.transform = 'translateX(' + (showRegister ? -300 * d : 0) + 'px)';
+    RegForm.style.transform = 'translateX(' + (showRegister ? 0 : 300 * d) + 'px)';
+    Indicator.style.transform = 'translateX(' + (showRegister ? 140 * d : 0) + 'px)';
+    setInactive(LoginForm, showRegister);
+    setInactive(RegForm, !showRegister);
+    var loginTab = document.getElementById('login-tab');
+    var registerTab = document.getElementById('register-tab');
+    if (loginTab) {
+      loginTab.setAttribute('aria-selected', showRegister ? 'false' : 'true');
+      loginTab.tabIndex = showRegister ? -1 : 0;
+    }
+    if (registerTab) {
+      registerTab.setAttribute('aria-selected', showRegister ? 'true' : 'false');
+      registerTab.tabIndex = showRegister ? 0 : -1;
+    }
+    showError('');
+  }
+  function login() { setMode('login'); }
+  function register() { setMode('register'); }
+
+  function showAuthView() {
+    document.getElementById('auth-view').hidden = false;
+    document.getElementById('profile-view').hidden = true;
+    setMode(currentMode);
+  }
+  function showProfile(user) {
+    document.getElementById('auth-view').hidden = true;
+    document.getElementById('profile-view').hidden = false;
+    document.getElementById('welcome-text').textContent = I18N.t('welcome', { name: user.name });
+    document.getElementById('admin-link').hidden = user.role !== 'admin';
+    loadOrders();
+  }
+
+  function loadOrders() {
     var box = document.getElementById('my-orders');
     box.innerHTML = '<p>' + I18N.t('loading') + '</p>';
     Store.api('/api/orders/mine')
@@ -42,7 +76,7 @@
             '<br>' + I18N.formatPrice(o.subtotal) + ' &middot; ' + fmtDate(o.created_at) + '</div>';
         }).join('');
       })
-      .catch(function () { box.innerHTML = '<p>' + I18N.t('no_orders') + '</p>'; });
+      .catch(function () { box.innerHTML = '<p>' + I18N.t('error_generic') + '</p>'; });
   }
 
   function refresh() {
@@ -51,25 +85,26 @@
     }).catch(showAuthView);
   }
 
-  function handleForm(form, url, after) {
+  function handleForm(form, url) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       showError('');
       var body = {};
       new FormData(form).forEach(function (v, k) { body[k] = v; });
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
       Store.api(url, { method: 'POST', body: body })
-        .then(function (data) {
+        .then(function () {
           Store.updateCartBadge();
-          if (after) after(data);
+          if (btn) btn.disabled = false;
           refresh();
         })
-        .catch(function (err) { showError(err.message); });
+        .catch(function (err) {
+          showError(err.message);
+          if (btn) btn.disabled = false;
+        });
     });
   }
-
-  function dirSign() { return document.documentElement.dir === 'rtl' ? -1 : 1; }
-  function login() { var d = dirSign(); RegForm.style.transform = 'translateX(' + (300 * d) + 'px)'; LoginForm.style.transform = 'translateX(' + (300 * d) + 'px)'; Indicator.style.transform = 'translateX(0px)'; }
-  function register() { var d = dirSign(); RegForm.style.transform = 'translateX(0px)'; LoginForm.style.transform = 'translateX(' + (-300 * d) + 'px)'; Indicator.style.transform = 'translateX(' + (100 * d) + 'px)'; }
 
   document.addEventListener('DOMContentLoaded', function () {
     LoginForm = document.getElementById('login-form');
@@ -77,14 +112,26 @@
     Indicator = document.getElementById('indicator');
     errEl = document.getElementById('auth-error');
     if (!LoginForm) return;
-    document.getElementById('login-tab').addEventListener('click', login);
-    document.getElementById('register-tab').addEventListener('click', register);
-    login();
+    var loginTab = document.getElementById('login-tab');
+    var registerTab = document.getElementById('register-tab');
+    loginTab.addEventListener('click', login);
+    registerTab.addEventListener('click', register);
+    [loginTab, registerTab].forEach(function (tab, idx) {
+      tab.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        var next = idx === 0 ? registerTab : loginTab;
+        if (next === loginTab) login(); else register();
+        next.focus();
+      });
+    });
+    setMode('login');
     handleForm(LoginForm, '/api/auth/login');
     handleForm(RegForm, '/api/auth/register');
     document.getElementById('logout-btn').addEventListener('click', function () {
       Store.api('/api/auth/logout', { method: 'POST', body: {} }).then(function () {
         Store.updateCartBadge();
+        currentMode = 'login';
         showAuthView();
       });
     });

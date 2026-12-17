@@ -12,22 +12,79 @@ const app = express();
 const ROOT = __dirname;
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
+const COOKIE_SECURE = process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+    "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com data:",
+    "img-src 'self' data: https:",
+    "connect-src 'self'",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; '));
+  next();
+});
 
 app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // --- cookies, guest identity, sessions -------------------------------------
 function parseCookies(req) {
   const out = {};
   (req.headers.cookie || '').split(';').forEach((part) => {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const raw = part.slice(i + 1).trim();
+      try { out[part.slice(0, i).trim()] = decodeURIComponent(raw); } catch (e) { out[part.slice(0, i).trim()] = raw; }
+    }
   });
   return out;
 }
 function setCookie(res, name, value, maxAgeSec) {
   res.append('Set-Cookie',
-    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`);
+    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${COOKIE_SECURE ? '; Secure' : ''}`);
+}
+
+// --- small helpers ----------------------------------------------------------
+function intId(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+function cleanText(value, max) {
+  return String(value == null ? '' : value).trim().slice(0, max);
+}
+
+// Simple in-memory attempt limiter for auth endpoints (single-process deploy).
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_ATTEMPTS = 10;
+const authAttempts = new Map();
+function authRateLimit(req, res, next) {
+  const now = Date.now();
+  if (authAttempts.size > 2000) {
+    for (const [k, v] of authAttempts) if (v.resetAt <= now) authAttempts.delete(k);
+  }
+  const key = `${req.ip}|${req.path}`;
+  let entry = authAttempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + AUTH_WINDOW_MS };
+    authAttempts.set(key, entry);
+  }
+  if (entry.count >= AUTH_MAX_ATTEMPTS) {
+    res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+  }
+  entry.count += 1;
+  next();
 }
 function tokenHash(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -168,7 +225,9 @@ app.get('/api/products', (req, res) => {
 });
 
 app.get('/api/products/:id', (req, res) => {
-  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(parseInt(req.params.id, 10));
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Product not found' });
+  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'Product not found' });
   const related = db
     .prepare('SELECT * FROM products WHERE category = ? AND id != ? ORDER BY sold DESC LIMIT 4')
@@ -227,9 +286,10 @@ app.get('/api/cart', (req, res) => res.json(cartPayload(req)));
 app.get('/api/cart/count', (req, res) => res.json({ count: cartPayload(req).count }));
 
 app.post('/api/cart', (req, res) => {
-  const productId = parseInt(req.body.productId, 10);
+  const productId = intId(req.body.productId);
   const size = String(req.body.size || 'M').toUpperCase();
   const quantity = parseInt(req.body.quantity, 10);
+  if (!productId) return res.status(404).json({ error: 'Product not found' });
   const product = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
   if (!product) return res.status(404).json({ error: 'Product not found' });
   if (!SIZES.includes(size)) return res.status(400).json({ error: 'Invalid size' });
@@ -252,9 +312,11 @@ app.post('/api/cart', (req, res) => {
 
 app.patch('/api/cart/items/:id', (req, res) => {
   const owner = cartOwner(req);
+  const itemId = intId(req.params.id);
+  if (!itemId) return res.status(404).json({ error: 'Item not found' });
   const item = db.prepare(
     'SELECT ci.*, p.stock FROM cart_items ci JOIN products p ON p.id=ci.product_id WHERE ci.id=? AND ci.owner_type=? AND ci.owner_id=?'
-  ).get(parseInt(req.params.id, 10), owner.type, owner.id);
+  ).get(itemId, owner.type, owner.id);
   if (!item) return res.status(404).json({ error: 'Item not found' });
   const quantity = parseInt(req.body.quantity, 10);
   if (Number.isNaN(quantity) || quantity < 0 || quantity > 99) {
@@ -270,9 +332,11 @@ app.patch('/api/cart/items/:id', (req, res) => {
 
 app.delete('/api/cart/items/:id', (req, res) => {
   const owner = cartOwner(req);
+  const itemId = intId(req.params.id);
+  if (!itemId) return res.status(404).json({ error: 'Item not found' });
   const info = db.prepare(
     'DELETE FROM cart_items WHERE id=? AND owner_type=? AND owner_id=?'
-  ).run(parseInt(req.params.id, 10), owner.type, owner.id);
+  ).run(itemId, owner.type, owner.id);
   if (!info.changes) return res.status(404).json({ error: 'Item not found' });
   res.json(cartPayload(req));
 });
@@ -320,27 +384,30 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-app.post('/api/auth/register', (req, res) => {
-  const name = String(req.body.name || '').trim();
-  const email = String(req.body.email || '').trim().toLowerCase();
+const BCRYPT_ROUNDS = 12;
+
+app.post('/api/auth/register', authRateLimit, (req, res) => {
+  const name = cleanText(req.body.name, 100);
+  const email = cleanText(req.body.email, 254).toLowerCase();
   const password = String(req.body.password || '');
-  const phone = String(req.body.phone || '').trim();
+  const phone = cleanText(req.body.phone, 30);
   if (name.length < 2) return res.status(400).json({ error: 'Please enter your name' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  if (password.length > 200) return res.status(400).json({ error: 'Password is too long' });
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
   if (existing) return res.status(409).json({ error: 'An account with this email already exists' });
   const info = db.prepare(
     'INSERT INTO users(name,email,phone,password_hash) VALUES(?,?,?,?)'
-  ).run(name, email, phone, bcrypt.hashSync(password, 10));
+  ).run(name, email, phone, bcrypt.hashSync(password, BCRYPT_ROUNDS));
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   startSession(req, res, user);
   mergeGuestCart(req);
   res.json({ user: publicUser(user), cart: cartPayload(req) });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
+app.post('/api/auth/login', authRateLimit, (req, res) => {
+  const email = cleanText(req.body.email, 254).toLowerCase();
   const password = String(req.body.password || '');
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
@@ -356,7 +423,7 @@ app.post('/api/auth/logout', (req, res) => {
   if (cookies.as_session) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(cookies.as_session));
   }
-  res.append('Set-Cookie', 'as_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  res.append('Set-Cookie', `as_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${COOKIE_SECURE ? '; Secure' : ''}`);
   req.user = null;
   res.json({ ok: true });
 });
@@ -383,17 +450,19 @@ const GOVERNORATES_AR = {
 
 app.post('/api/orders', (req, res) => {
   const locale = req.body.locale === 'ar' ? 'ar' : 'en';
-  const name = String(req.body.name || '').trim();
-  const phoneRaw = String(req.body.phone || '').trim();
+  const name = cleanText(req.body.name, 100);
+  const phoneRaw = cleanText(req.body.phone, 30);
   const phone = phoneRaw.replace(/[\s-]/g, '');
-  const governorate = String(req.body.governorate || '').trim();
-  const city = String(req.body.city || '').trim();
-  const address = String(req.body.address || '').trim();
-  const notes = String(req.body.notes || '').trim();
+  const governorate = cleanText(req.body.governorate, 60);
+  const city = cleanText(req.body.city, 100);
+  const address = cleanText(req.body.address, 500);
+  const notes = cleanText(req.body.notes, 1000);
 
   if (name.length < 2) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name' });
   if (!/^\+?\d{9,15}$/.test(phone)) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال رقم هاتف صحيح' : 'Please enter a valid phone number' });
-  if (!governorate) return res.status(400).json({ error: locale === 'ar' ? 'يرجى اختيار المحافظة' : 'Please select your governorate' });
+  if (!governorate || !Object.prototype.hasOwnProperty.call(GOVERNORATES_AR, governorate)) {
+    return res.status(400).json({ error: locale === 'ar' ? 'يرجى اختيار المحافظة' : 'Please select your governorate' });
+  }
   if (address.length < 5) return res.status(400).json({ error: locale === 'ar' ? 'يرجى إدخال العنوان الكامل' : 'Please enter your full address' });
 
   // Totals and stock always come from the database, never from the client.
@@ -410,6 +479,15 @@ app.post('/api/orders', (req, res) => {
   const owner = cartOwner(req);
   let orderId;
   const create = db.transaction(() => {
+    for (const item of cart.items) {
+      const fresh = db.prepare('SELECT stock, name_en, name_ar FROM products WHERE id = ?').get(item.productId);
+      if (!fresh || item.quantity > fresh.stock) {
+        const err = new Error((locale === 'ar' ? 'بعض المنتجات نفدت كميتها: ' : 'Not enough stock for: ') +
+          (locale === 'ar' ? fresh.name_ar : fresh.name_en));
+        err.code = 'OUT_OF_STOCK';
+        throw err;
+      }
+    }
     const info = db.prepare(`
       INSERT INTO orders(user_id,customer_name,phone,governorate,city,address,notes,subtotal,locale)
       VALUES(?,?,?,?,?,?,?,?,?)
@@ -428,7 +506,12 @@ app.post('/api/orders', (req, res) => {
     });
     db.prepare('DELETE FROM cart_items WHERE owner_type=? AND owner_id=?').run(owner.type, owner.id);
   });
-  create();
+  try {
+    create();
+  } catch (e) {
+    if (e.code === 'OUT_OF_STOCK') return res.status(400).json({ error: e.message });
+    throw e;
+  }
 
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
   const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId);
@@ -479,44 +562,55 @@ const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const uploadDir = path.join(__dirname, 'images', 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
+const IMAGE_TYPES = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
+function detectImageExt(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  const head6 = buf.slice(0, 6).toString('ascii');
+  if (head6 === 'GIF87a' || head6 === 'GIF89a') return 'gif';
+  if (buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  return null;
+}
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDir,
-    filename: (req, file, cb) => {
-      const safe = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '-').toLowerCase();
-      cb(null, Date.now() + '-' + safe);
-    },
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Please upload an image file'));
+    if (IMAGE_TYPES[file.mimetype]) cb(null, true);
+    else cb(new Error('Please upload a JPG, PNG, GIF or WebP image'));
   },
 });
 
 function validateProduct(body, existing) {
   const p = { ...(existing || {}), ...body };
-  const name_en = String(p.name_en || '').trim();
-  const name_ar = String(p.name_ar || '').trim();
+  const name_en = cleanText(p.name_en, 120);
+  const name_ar = cleanText(p.name_ar, 120);
   const price = parseInt(p.price, 10);
   const compareAt = p.compare_at === '' || p.compare_at == null ? null : parseInt(p.compare_at, 10);
   const rating = parseFloat(p.rating);
   const stock = parseInt(p.stock, 10);
-  const image = String(p.image || '').trim();
+  const image = cleanText(p.image, 500);
   if (name_en.length < 2 || name_ar.length < 2) return { error: 'Both English and Arabic names are required' };
   if (!Number.isInteger(price) || price <= 0) return { error: 'Price must be a positive amount in YER' };
   if (compareAt != null && (!Number.isInteger(compareAt) || compareAt <= 0)) return { error: 'Compare-at price must be a positive amount' };
   if (Number.isNaN(rating) || rating < 0 || rating > 5) return { error: 'Rating must be between 0 and 5' };
   if (!Number.isInteger(stock) || stock < 0) return { error: 'Stock must be 0 or more' };
   if (!CATEGORIES.includes(p.category)) return { error: 'Invalid category' };
-  if (!image || image.includes('..')) return { error: 'A valid product image is required' };
+  if (!image || image.includes('..') || !/^(images\/[A-Za-z0-9_./-]+|https?:\/\/[^\s"'<>]+)$/.test(image)) {
+    return { error: 'A valid product image is required' };
+  }
   return {
     value: {
       name_en, name_ar,
-      description_en: String(p.description_en || ''),
-      description_ar: String(p.description_ar || ''),
+      description_en: cleanText(p.description_en, 2000),
+      description_ar: cleanText(p.description_ar, 2000),
       price, compare_at: compareAt, rating,
-      reviews: parseInt(p.reviews, 10) || 0,
+      reviews: Math.max(0, parseInt(p.reviews, 10) || 0),
       category: p.category, image, stock,
       featured: p.featured ? 1 : 0, latest: p.latest ? 1 : 0,
     },
@@ -525,7 +619,17 @@ function validateProduct(body, existing) {
 
 app.post('/api/admin/upload', requireAdmin, upload.single('image'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Please choose an image to upload' });
-  res.json({ image: 'images/uploads/' + req.file.filename });
+  const actual = detectImageExt(req.file.buffer);
+  if (!actual || actual !== IMAGE_TYPES[req.file.mimetype]) {
+    return res.status(400).json({ error: 'Image content does not match a valid image file' });
+  }
+  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${actual}`;
+  try {
+    fs.writeFileSync(path.join(uploadDir, filename), req.file.buffer);
+  } catch (e) {
+    return res.status(500).json({ error: 'Could not save the uploaded image' });
+  }
+  res.json({ image: 'images/uploads/' + filename });
 });
 app.use('/api/admin', (err, req, res, next) => {
   if (err) return res.status(400).json({ error: err.message });
@@ -544,7 +648,9 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
 });
 
 app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(parseInt(req.params.id, 10));
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Product not found' });
+  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Product not found' });
   const { value, error } = validateProduct(req.body, existing);
   if (error) return res.status(400).json({ error });
@@ -558,7 +664,9 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
 });
 
 app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
-  const info = db.prepare('DELETE FROM products WHERE id = ?').run(parseInt(req.params.id, 10));
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Product not found' });
+  const info = db.prepare('DELETE FROM products WHERE id = ?').run(id);
   if (!info.changes) return res.status(404).json({ error: 'Product not found' });
   res.json({ ok: true });
 });
@@ -576,10 +684,38 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
 app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
   const status = String(req.body.status || '');
   if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-  const info = db.prepare('UPDATE orders SET status = ? WHERE id = ?')
-    .run(status, parseInt(req.params.id, 10));
-  if (!info.changes) return res.status(404).json({ error: 'Order not found' });
-  res.json({ order: db.prepare('SELECT * FROM orders WHERE id = ?').get(parseInt(req.params.id, 10)) });
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Order not found' });
+  const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Order not found' });
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(id);
+  const update = db.transaction(() => {
+    if (existing.status !== 'cancelled' && status === 'cancelled') {
+      const restock = db.prepare('UPDATE products SET stock = stock + ?, sold = MAX(0, sold - ?) WHERE id = ?');
+      items.forEach((it) => { if (it.product_id) restock.run(it.quantity, it.quantity, it.product_id); });
+    } else if (existing.status === 'cancelled' && status !== 'cancelled') {
+      const deduct = db.prepare('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?');
+      for (const it of items) {
+        if (!it.product_id) continue;
+        const prod = db.prepare('SELECT stock, name_en FROM products WHERE id = ?').get(it.product_id);
+        if (!prod) continue;
+        if (prod.stock < it.quantity) {
+          const e = new Error('Not enough stock to reopen this order for: ' + prod.name_en);
+          e.code = 'OUT_OF_STOCK';
+          throw e;
+        }
+      }
+      items.forEach((it) => { if (it.product_id) deduct.run(it.quantity, it.quantity, it.product_id); });
+    }
+    db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, id);
+  });
+  try {
+    update();
+  } catch (e) {
+    if (e.code === 'OUT_OF_STOCK') return res.status(409).json({ error: e.message });
+    throw e;
+  }
+  res.json({ order: db.prepare('SELECT * FROM orders WHERE id = ?').get(id) });
 });
 
 app.get('/api/admin/settings', requireAdmin, (req, res) => {
@@ -595,7 +731,11 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'WhatsApp number must be 9-15 digits (country code + number)' });
   }
   if (number) setSetting('whatsapp_number', number);
-  if (req.body.shop_name) setSetting('shop_name', String(req.body.shop_name).trim());
+  if (req.body.shop_name !== undefined) {
+    const shopName = cleanText(req.body.shop_name, 80);
+    if (!shopName) return res.status(400).json({ error: 'Shop name cannot be empty' });
+    setSetting('shop_name', shopName);
+  }
   res.json({
     whatsapp_number: getSetting('whatsapp_number', ''),
     shop_name: getSetting('shop_name', 'Abaya Store'),
@@ -603,6 +743,16 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  if (req.path.startsWith('/api')) {
+    if (status >= 500) return res.status(status).json({ error: 'Server error' });
+    const message = err.type === 'entity.parse.failed' ? 'Invalid JSON' : (err.message || 'Bad request');
+    return res.status(status).json({ error: message });
+  }
+  res.status(status).send(status >= 500 ? 'Server error' : 'Bad request');
+});
 
 if (require.main === module) {
   app.listen(PORT, HOST, () => {

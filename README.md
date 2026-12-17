@@ -29,7 +29,7 @@ important ones:
 ## Test it
 
 ```bash
-npm test           # boots the server on a temp DB and runs 31 end-to-end checks
+npm test           # boots the server on a temp DB and runs 113 end-to-end checks
 ```
 
 ## Features
@@ -47,9 +47,14 @@ npm test           # boots the server on a temp DB and runs 31 end-to-end checks
   (`new → confirmed → shipped → delivered / cancelled`), and shop settings.
 - **English/Arabic toggle** in the navbar — full RTL mirroring, Arabic webfont,
   per-locale Yemeni Rial formatting (`34,000 YER` / `34,000 ر.ي.`).
-- **Accessibility polish** (better-* skills): visible focus rings, labelled
-  controls, keyboard-operable menu/gallery/tabs, `prefers-reduced-motion`
-  support, tabled numbers, and 44px button targets — same visual style throughout.
+- **Accessibility polish** (better-* skills): skip-to-content link, landmarks,
+  visible focus rings, labelled controls, keyboard-operable menu/gallery/tabs,
+  `prefers-reduced-motion` support, tabular numbers, and 44px button targets —
+  same visual style throughout.
+- **Security hardening**: strict CSP and security headers, no inline event
+  handlers, HttpOnly/SameSite cookies (optional `Secure`), bcrypt(12), login
+  rate limiting, server-side validation, magic-byte image upload checks, and
+  transactional stock handling when orders are cancelled/re-confirmed.
 
 ## Prices & catalogue
 

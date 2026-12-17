@@ -5,16 +5,30 @@
   var DICT = {
     en: {
       nav_home: 'Home', nav_products: 'Products', nav_about: 'About', nav_contact: 'Contact', nav_account: 'Account', nav_admin: 'Admin',
-      hero_title: 'Make Your Day With <br>A Special Style',
-      hero_sub: "Stay Strong, Don't Let others steal Your light",
-      explore_now: 'Explore Now',
+      hero_title: 'Grace in <br>every drape',
+      hero_sub: 'Modest abayas cut with care, finished by hand, and made to move with you.',
+      hero_alt: 'Three women wearing abayas walking with shopping bags along a waterfront',
+      hero_cta: 'Shop the collection',
+      explore_now: 'Shop the collection',
+      categories_title: 'Find your silhouette',
+      categories_sub: 'From hand-embroidered statements to everyday classics.',
+      cat_embroidered_desc: 'Hand-stitched detail',
+      cat_classic_desc: 'Timeless black abayas',
+      cat_belted_desc: 'Softly cinched waist',
       featured_products: 'Featured Products',
+      featured_desc: 'Pieces chosen for their detail, drape and finish.',
       latest_products: 'Latest Products',
+      latest_desc: 'The newest arrivals, ready for your everyday.',
+      view_all_products: 'View all products',
       all_products: 'All Products',
-      offer_kicker: 'Exclusively Available on Abaya Store',
+      offer_kicker: 'Exclusively on Abaya Store',
       offer_title: 'Goldenia Hairpin',
-      offer_desc: 'A timeless accessory crafted from premium gold-tone metal, this elegant hairpin adds a touch of luxury to any hairstyle. Perfect for special occasions or everyday sophistication, it combines refined design with lasting shine.',
+      offer_alt: 'Goldenia gold-tone hairpin with a floral filigree head',
+      offer_desc: 'A sculpted gold-tone hairpin with a floral filigree head, made to finish an updo for evenings and celebrations.',
+      offer_cta: 'View the hairpin',
       buy_now: 'Buy Now',
+      testimonials_title: 'Notes from our customers',
+      testimonials_sub: 'Real words from women wearing Abaya Store.',
       footer_download: 'Download Our App',
       footer_download_sub: 'Download App for Android and ios mobile phone',
       footer_about: 'Empowering elegance - crafting timeless abayas that blend tradition with modern style',
@@ -151,23 +165,56 @@
       // generic
       back: 'Back',
       showing: '{n} product(s)',
+      skip_to_content: 'Skip to content',
+      menu_toggle: 'Toggle menu',
+      cart: 'Shopping cart',
+      sale_label: 'Sale',
+      rating_summary: 'Rated {rating} out of 5 ({reviews} reviews)',
+      prev_page: 'Previous page',
+      next_page: 'Next page',
+      page_n: 'Page {n}',
+      pagination_label: 'Pagination',
+      remove_item: 'Remove {name}',
+      product_not_found: 'Product not found.',
+      order_not_found: 'No recent order found in this browser.',
+      error_generic: 'Something went wrong. Please try again.',
+      // admin extras
+      admin_all_statuses: 'All statuses',
+      admin_filter_status: 'Filter by status',
+      admin_notes: 'Notes',
+      admin_uploading: 'Uploading…',
       // testimonials
+      rating_4_5: 'Rated 4.5 out of 5',
       testimonial_1: 'Beautiful quality and the fit is perfect. The fabric feels premium and delivery was fast.',
       testimonial_2: 'I ordered two abayas and both are gorgeous. The embroidery work is even better in person.',
       testimonial_3: 'Elegant, modest, and comfortable all day. This is now my favourite abaya shop.',
     },
     ar: {
       nav_home: 'الرئيسية', nav_products: 'المنتجات', nav_about: 'من نحن', nav_contact: 'تواصل معنا', nav_account: 'حسابي', nav_admin: 'الإدارة',
-      hero_title: 'اجعل يومكِ<br>بأسلوبٍ مميز',
-      hero_sub: 'ابقَي قوية، لا تدعي أحداً يسرق نوركِ',
-      explore_now: 'تسوّقي الآن',
+      hero_title: 'أناقة في<br>كلّ طيّة',
+      hero_sub: 'عبايات محتشمة مصنوعة بعناية، بتفاصيل يدوية تواكب حركتك.',
+      hero_alt: 'ثلاث نساء يرتدين عبايات ويمشين مع حقائب تسوق على ممشى بحري',
+      hero_cta: 'تسوّقي التشكيلة',
+      explore_now: 'تسوّقي التشكيلة',
+      categories_title: 'اعثري على قصّتك',
+      categories_sub: 'من القطع المطرّزة اليدوية إلى الكلاسيك اليومي.',
+      cat_embroidered_desc: 'تفاصيل مطرّزة يدوياً',
+      cat_classic_desc: 'عبايات سوداء خالدة',
+      cat_belted_desc: 'خصر محزوم بنعومة',
       featured_products: 'منتجات مميزة',
+      featured_desc: 'قطع مختارة لدقة تفاصيلها وانسيابيتها.',
       latest_products: 'أحدث المنتجات',
+      latest_desc: 'أحدث الوصولات لإطلالتك اليومية.',
+      view_all_products: 'عرض جميع المنتجات',
       all_products: 'جميع المنتجات',
       offer_kicker: 'متوفر حصرياً في متجر العبايات',
       offer_title: 'دبوس شعر جولدنيا',
-      offer_desc: 'إكسسوار خالد مصنوع من معدن ذهبي فاخر، يضيف هذا الدبوس الأنيق لمسة فخامة لأي تسريحة شعر. مثالي للمناسبات الخاصة أو الأناقة اليومية، يجمع بين التصميم الراقي واللمعان الدائم.',
+      offer_alt: 'دبوس شعر جولدنيا الذهبي برأس مزخرف بتفاصيل زهرية',
+      offer_desc: 'دبوس شعر ذهبي منحوت برأس مزخرف بتفاصيل زهرية، يضيف لمسة أنيقة لتسريحة الشعر في المناسبات والأمسيات.',
+      offer_cta: 'شاهدي الدبوس',
       buy_now: 'اشتري الآن',
+      testimonials_title: 'كلمات من عميلاتنا',
+      testimonials_sub: 'آراء حقيقية من عميلات اخترن عباياتنا.',
       footer_download: 'حمّل تطبيقنا',
       footer_download_sub: 'حمّل التطبيق لهواتف أندرويد و iOS',
       footer_about: 'تمكين الأناقة — صناعة عبايات خالدة تمزج بين الأصالة والأسلوب العصري',
@@ -297,6 +344,24 @@
       message: 'الرسالة',
       back: 'رجوع',
       showing: '{n} منتج',
+      skip_to_content: 'تخطَّ إلى المحتوى',
+      menu_toggle: 'فتح أو إغلاق القائمة',
+      cart: 'سلة التسوق',
+      sale_label: 'تخفيض',
+      rating_summary: 'التقييم {rating} من 5 ({reviews} تقييم)',
+      prev_page: 'الصفحة السابقة',
+      next_page: 'الصفحة التالية',
+      page_n: 'الصفحة {n}',
+      pagination_label: 'ترقيم الصفحات',
+      remove_item: 'إزالة {name}',
+      product_not_found: 'المنتج غير موجود.',
+      order_not_found: 'لم يتم العثور على طلب حديث في هذا المتصفح.',
+      error_generic: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
+      admin_all_statuses: 'كل الحالات',
+      admin_filter_status: 'تصفية حسب الحالة',
+      admin_notes: 'ملاحظات',
+      admin_uploading: 'جارٍ الرفع…',
+      rating_4_5: 'تقييم 4.5 من 5',
       testimonial_1: 'جودة رائعة والمقاس مثالي. القماش فاخر والتوصيل كان سريعاً.',
       testimonial_2: 'طلبت عبايتين وكانتا رائعتين. شغل التطريز أجمل على الطبيعة.',
       testimonial_3: 'أنيقة ومحتشمة ومريحة طوال اليوم. أصبح هذا متجري المفضل للعبايات.',
@@ -314,13 +379,21 @@
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
     return s;
   }
+  function parseVars(raw, key) {
+    var vars = {};
+    if (raw) {
+      try { vars = JSON.parse(raw) || {}; } catch (e) { vars = {}; }
+    }
+    if (key === 'footer_rights') vars.year = new Date().getFullYear();
+    return vars;
+  }
   function apply() {
     var lang = getLang();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.querySelectorAll('[data-i18n]').forEach(function (el) {
-      var vars = el.getAttribute('data-i18n-vars');
-      el.textContent = t(el.getAttribute('data-i18n'), vars ? JSON.parse(vars) : null);
+      var key = el.getAttribute('data-i18n');
+      el.textContent = t(key, parseVars(el.getAttribute('data-i18n-vars'), key));
     });
     document.querySelectorAll('[data-i18n-html]').forEach(function (el) {
       el.innerHTML = t(el.getAttribute('data-i18n-html'));
@@ -331,8 +404,12 @@
     document.querySelectorAll('[data-i18n-alt]').forEach(function (el) {
       el.alt = t(el.getAttribute('data-i18n-alt'));
     });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function (el) {
+      el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+    });
     document.querySelectorAll('.lang-toggle').forEach(function (btn) {
       btn.textContent = lang === 'ar' ? 'English' : 'العربية';
+      btn.setAttribute('aria-label', lang === 'ar' ? 'English — تبديل اللغة' : 'العربية — Switch language');
     });
     var titleEl = document.querySelector('[data-i18n-title]');
     if (titleEl) document.title = t(titleEl.getAttribute('data-i18n-title'));

@@ -7,16 +7,13 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=TASA+Explorer:wght@400..800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.6.0/css/fontawesome.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=BBH+Sans+Bartle&family=Figtree:ital,wght@0,300..900;1,300..900&family=Noto+Kufi+Arabic:wght@400..800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 
 </head>
 <body>
-
-<div class="header">
+<a class="skip-link" href="#main-content" data-i18n="skip_to_content">Skip to content</a>
+<header class="site-header">
     <div class="container">
         <div class="navbar">
             <div class="logo">
@@ -33,113 +30,178 @@
             </nav>
             <button type="button" class="lang-toggle" aria-label="Switch language / تبديل اللغة">العربية</button>
             <a class="cart-wrap" href="cart.html"><img src="images/cartIcon.png" width="30px" height="30px" alt="Cart"><span id="cart-count">0</span></a>
-            <button type="button" class="menu-icon menu-btn" onclick="menutoggle()" aria-label="Toggle menu" aria-expanded="false"><img src="images/menu.png" alt=""></button>
+            <button type="button" class="menu-icon menu-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="MenuItems" data-i18n-aria="menu_toggle"><img src="images/menu.png" alt=""></button>
         </div>
+    </div>
+</header>
+
+<main id="main-content">
+<section class="header hero" aria-labelledby="hero-title">
+    <div class="container">
         <div class="row">
-            <div class="col-2">
-                <h1 data-i18n-html="hero_title">Make Your Day With <br>A Special Style</h1>
-                <p data-i18n="hero_sub">Stay Strong, Don't Let others steal Your light</p>
-                <a href="product.html" class="btn"><span data-i18n="explore_now">Explore Now</span> <span class="arrow">&#8594;</span></a>
+            <div class="col-2 hero-copy">
+                <h1 id="hero-title" data-i18n-html="hero_title">Grace in <br>every drape</h1>
+                <p data-i18n="hero_sub">Modest abayas cut with care, finished by hand, and made to move with you.</p>
+                <a href="product.html" class="btn" data-i18n="hero_cta">Shop the collection</a>
             </div>
-            <div class="col-2">
-                <img src="images/BigPic.jpg" alt="Woman wearing an elegant abaya">
+            <div class="col-2 hero-visual">
+                <img src="images/BigPic.jpg" alt="Three women wearing abayas walking with shopping bags along a waterfront" data-i18n-alt="hero_alt" width="1000" height="655" fetchpriority="high" decoding="async">
             </div>
         </div>
     </div>
-</div>
-
+</section>
 
 <!---------------------------------featured categories------------------------------->
-<div class="categories">
+<section class="categories" aria-labelledby="categories-title">
     <div class="small-container">
-    <div class="row">
-        <div class="col-3">
-            <a href="product.html?category=embroidered"><img src="images/Category/category-1.jpeg" alt="" data-i18n-alt="cat_embroidered"></a>
+        <div class="section-head">
+            <div class="section-head-copy">
+                <h2 class="section-title" id="categories-title" data-i18n="categories_title">Find your silhouette</h2>
+                <p class="section-sub" data-i18n="categories_sub">From hand-embroidered statements to everyday classics.</p>
+            </div>
+            <a class="text-link" href="product.html" data-i18n="view_all_products">View all products</a>
         </div>
-        <div class="col-3">
-            <a href="product.html?category=classic"><img src="images/Category/category-2.jpeg" alt="" data-i18n-alt="cat_classic"></a>
-        </div>
-        <div class="col-3">
-            <a href="product.html?category=belted"><img src="images/Category/category-3.jpeg" alt="" data-i18n-alt="cat_belted"></a>
+        <div class="category-grid">
+            <a class="category-card" href="product.html?category=embroidered">
+                <span class="category-media">
+                    <img src="images/Category/category-1.jpeg" alt="" width="763" height="756" loading="lazy" decoding="async">
+                </span>
+                <span class="category-caption">
+                    <span class="category-name" data-i18n="cat_embroidered">Embroidered</span>
+                    <span class="category-desc" data-i18n="cat_embroidered_desc">Hand-stitched detail</span>
+                </span>
+            </a>
+            <a class="category-card" href="product.html?category=classic">
+                <span class="category-media">
+                    <img src="images/Category/category-2.jpeg" alt="" width="763" height="763" loading="lazy" decoding="async">
+                </span>
+                <span class="category-caption">
+                    <span class="category-name" data-i18n="cat_classic">Classic</span>
+                    <span class="category-desc" data-i18n="cat_classic_desc">Timeless black abayas</span>
+                </span>
+            </a>
+            <a class="category-card" href="product.html?category=belted">
+                <span class="category-media">
+                    <img src="images/Category/category-3.jpeg" alt="" width="736" height="736" loading="lazy" decoding="async">
+                </span>
+                <span class="category-caption">
+                    <span class="category-name" data-i18n="cat_belted">Belted</span>
+                    <span class="category-desc" data-i18n="cat_belted_desc">Softly cinched waist</span>
+                </span>
+            </a>
         </div>
     </div>
-    </div>
-</div>
-
+</section>
 
 <!---------------------------------featured products------------------------------->
-<div class="small-container">
-    <h2 class="title" data-i18n="featured_products">Featured Products</h2>
-    <div class="row" id="featured-products"></div>
-    <h2 class="title" data-i18n="latest_products">Latest Products</h2>
-    <div class="row" id="latest-products"></div>
-
-</div>
-<!--------------offer------------------>
-<div class="offer">
+<section class="collection-section collection-section--featured" aria-labelledby="featured-title">
     <div class="small-container">
-        <div class="row">
-            <div class="col-2">
-                <img src="images/exclusive2.png" class="offer-img" alt="Goldenia hairpin">
+        <div class="section-head">
+            <div class="section-head-copy">
+                <h2 class="section-title" id="featured-title" data-i18n="featured_products">Featured Products</h2>
+                <p class="section-sub" data-i18n="featured_desc">Pieces chosen for their detail, drape and finish.</p>
             </div>
-            <div class="col-2">
-                <p data-i18n="offer_kicker">Exclusively Available on Abaya Store</p>
-                <h1 data-i18n="offer_title">Goldenia Hairpin</h1>
-                <small data-i18n="offer_desc">A timeless accessory crafted from premium gold-tone metal, this elegant hairpin adds a touch of luxury to any hairstyle.</small>
-                <a href="product-details.html?id=8" class="btn"><span data-i18n="buy_now">Buy Now</span> <span class="arrow">&#8594;</span></a>     
+            <a class="text-link" href="product.html" data-i18n="view_all_products">View all products</a>
+        </div>
+        <div class="row product-grid" id="featured-products"></div>
+    </div>
+</section>
+
+<!---------------------------------latest products------------------------------->
+<section class="collection-section collection-section--latest" aria-labelledby="latest-title">
+    <div class="small-container">
+        <div class="section-head">
+            <div class="section-head-copy">
+                <h2 class="section-title" id="latest-title" data-i18n="latest_products">Latest Products</h2>
+                <p class="section-sub" data-i18n="latest_desc">The newest arrivals, ready for your everyday.</p>
+            </div>
+            <a class="text-link" href="product.html" data-i18n="view_all_products">View all products</a>
+        </div>
+        <div class="row product-grid" id="latest-products"></div>
+    </div>
+</section>
+
+<!--------------offer------------------>
+<section class="offer" aria-labelledby="offer-title">
+    <div class="small-container">
+        <div class="offer-panel">
+            <div class="offer-visual">
+                <img src="images/exclusive2.png" class="offer-img" alt="Goldenia gold-tone hairpin with a floral filigree head" data-i18n-alt="offer_alt" width="999" height="999" loading="lazy" decoding="async">
+            </div>
+            <div class="offer-copy">
+                <p class="offer-kicker" data-i18n="offer_kicker">Exclusively on Abaya Store</p>
+                <h2 id="offer-title" data-i18n="offer_title">Goldenia Hairpin</h2>
+                <p class="offer-desc" data-i18n="offer_desc">A sculpted gold-tone hairpin with a floral filigree head, made to finish an updo for evenings and celebrations.</p>
+                <a href="product-details.html?id=8" class="btn btn-light" data-i18n="offer_cta">View the hairpin</a>
             </div>
         </div>
     </div>
-</div>
+</section>
 
 <!-- ------------------------testimonial------------------------->
- <div class="testimonial">
+<section class="testimonial" aria-labelledby="testimonials-title">
     <div class="small-container">
-        <div class="row">
-            <div class="col-3">
-                <i class="fa-solid fa-quote-left"></i>
-                <p data-i18n="testimonial_1">Lorem ipsum</p>
-                <div class="rating">
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star-half-stroke"></i>
-                </div>
-                <img src="images/usr1.jpeg" alt="Layla Ahmed">
-                <h3>Layla Ahmed</h3>
-            </div>
-            <div class="col-3">
-                <i class="fa-solid fa-quote-left"></i>
-                <p data-i18n="testimonial_2">Lorem ipsum</p>
-                <div class="rating">
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star-half-stroke"></i>
-                </div>
-                <img src="images/usr2.jpeg" alt="Alaa Abdu">
-                <h3>Alaa Abdu</h3>
-            </div>
-            <div class="col-3">
-                <i class="fa-solid fa-quote-left"></i>
-                <p data-i18n="testimonial_3">Lorem ipsum</p>
-                <div class="rating">
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star"></i>
-                    <i class="fa-solid fa-star-half-stroke"></i>
-                </div>
-                <img src="images/usr3.jpeg" alt="Lamar Mohammed">
-                <h3>Lamar Mohammed</h3>
+        <div class="section-head">
+            <div class="section-head-copy">
+                <h2 class="section-title" id="testimonials-title" data-i18n="testimonials_title">Notes from our customers</h2>
+                <p class="section-sub" data-i18n="testimonials_sub">Real words from women wearing Abaya Store.</p>
             </div>
         </div>
+        <div class="testimonial-grid">
+            <figure class="testimonial-item">
+                <div class="rating testimonial-stars" role="img" aria-label="Rated 4.5 out of 5" data-i18n-aria="rating_4_5">
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star-half-stroke" aria-hidden="true"></i>
+                </div>
+                <blockquote>
+                    <p data-i18n="testimonial_1">Beautiful quality and the fit is perfect. The fabric feels premium and delivery was fast.</p>
+                </blockquote>
+                <figcaption>
+                    <img src="images/usr1.jpeg" alt="Layla Ahmed" width="52" height="52" loading="lazy" decoding="async">
+                    <h3>Layla Ahmed</h3>
+                </figcaption>
+            </figure>
+            <figure class="testimonial-item">
+                <div class="rating testimonial-stars" role="img" aria-label="Rated 4.5 out of 5" data-i18n-aria="rating_4_5">
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star-half-stroke" aria-hidden="true"></i>
+                </div>
+                <blockquote>
+                    <p data-i18n="testimonial_2">I ordered two abayas and both are gorgeous. The embroidery work is even better in person.</p>
+                </blockquote>
+                <figcaption>
+                    <img src="images/usr2.jpeg" alt="Alaa Abdu" width="52" height="52" loading="lazy" decoding="async">
+                    <h3>Alaa Abdu</h3>
+                </figcaption>
+            </figure>
+            <figure class="testimonial-item">
+                <div class="rating testimonial-stars" role="img" aria-label="Rated 4.5 out of 5" data-i18n-aria="rating_4_5">
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    <i class="fa-solid fa-star-half-stroke" aria-hidden="true"></i>
+                </div>
+                <blockquote>
+                    <p data-i18n="testimonial_3">Elegant, modest, and comfortable all day. This is now my favourite abaya shop.</p>
+                </blockquote>
+                <figcaption>
+                    <img src="images/usr3.jpeg" alt="Lamar Mohammed" width="52" height="52" loading="lazy" decoding="async">
+                    <h3>Lamar Mohammed</h3>
+                </figcaption>
+            </figure>
+        </div>
     </div>
- </div>
+</section>
+</main>
 
-  <!-- ----------------------------footer------------------------ -->
+<!-- ----------------------------footer------------------------ -->
 
   <div class="footer">
     <div class="container">
@@ -148,12 +210,12 @@
                 <h3 data-i18n="footer_download">Download Our App</h3>
                 <p data-i18n="footer_download_sub">Download App for Android and ios mobile phone</p>
                 <div class="app-logo">
-                    <img src="images/play store.png">
-                    <img src="images/app-store.png">
+                    <img src="images/play store.png" alt="Get it on Google Play" width="116" height="40" loading="lazy" decoding="async">
+                    <img src="images/app-store.png" alt="Download on the App Store" width="80" height="40" loading="lazy" decoding="async">
                 </div>
             </div>
             <div class="footer-col-2">
-                <img src="images/logo3.svg">
+                <img src="images/logo3.svg" alt="Abaya Store" width="150" height="80" loading="lazy" decoding="async">
                 <p data-i18n="footer_about">Empowering elegance - crafting timeless abayas that blend tradition with modern style</p>
             </div>
             <div class="footer-col-3">
@@ -174,7 +236,7 @@
             </div>
         </div>
         <hr>
-        <p class="Copyright" data-i18n="footer_rights" data-i18n-vars='{"year": 2025}'>Copyright 2025 - Mohammed Alsmawi</p>
+        <p class="Copyright" data-i18n="footer_rights">Copyright 2026 - Mohammed Alsmawi</p>
     </div>
   </div>
 

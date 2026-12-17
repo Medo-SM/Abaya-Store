@@ -127,7 +127,7 @@ function seedAdmin() {
   const name = process.env.ADMIN_NAME || 'Store Admin';
   db.prepare(
     "INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'admin')"
-  ).run(name, email, bcrypt.hashSync(password, 10));
+  ).run(name, email, bcrypt.hashSync(password, 12));
   return true;
 }
 

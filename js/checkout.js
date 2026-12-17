@@ -14,6 +14,7 @@
   function fillGovernorates() {
     var sel = document.getElementById('co-governorate');
     if (!sel) return;
+    var prev = sel.value;
     var ar = I18N.getLang() === 'ar';
     var AR = {
       "Sana'a City": 'مدينة صنعاء', "Sana'a": 'محافظة صنعاء', Aden: 'عدن', Taiz: 'تعز', Hodeidah: 'الحديدة',
@@ -23,20 +24,23 @@
     };
     sel.innerHTML = '<option value="">' + I18N.t('select_governorate') + '</option>' +
       GOVERNORATES.map(function (g) {
-        return '<option value="' + g[0] + '">' + (ar ? AR[g[0]] : g[0]) + '</option>';
+        return '<option value="' + Store.esc(g[0]) + '">' + Store.esc(ar ? AR[g[0]] : g[0]) + '</option>';
       }).join('');
+    if (prev) sel.value = prev;
   }
 
   function loadSummary() {
     var box = document.getElementById('checkout-summary');
     if (!box) return;
+    var btn = document.getElementById('place-order-btn');
     Store.api('/api/cart?' + Store.langQuery()).then(function (data) {
       if (!data.items.length) {
         box.innerHTML = '<p class="no-results">' + I18N.t('cart_empty') + '<br><br>' +
           '<a class="btn" href="product.html">' + I18N.t('cart_empty_btn') + '</a></p>';
-        document.getElementById('place-order-btn').disabled = true;
+        if (btn) btn.disabled = true;
         return;
       }
+      if (btn) btn.disabled = false;
       var rows = data.items.map(function (i) {
         return '<div class="summary-row"><span>' + Store.esc(i.name) + ' (' + Store.esc(i.size) + ') ×' + i.quantity +
           '</span><span>' + I18N.formatPrice(i.lineTotal) + '</span></div>';
@@ -45,6 +49,8 @@
         '<div class="summary-row summary-total"><span>' + I18N.t('cart_subtotal_label') + '</span><span>' +
         I18N.formatPrice(data.subtotal) + '</span></div>' +
         '<p class="cart-note">' + I18N.t('cart_note') + '</p>';
+    }).catch(function () {
+      box.innerHTML = '<p class="no-results">' + I18N.t('error_generic') + '</p>';
     });
   }
 
@@ -60,6 +66,7 @@
       var body = { locale: I18N.getLang() };
       new FormData(form).forEach(function (v, k) { body[k] = v; });
       btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       Store.api('/api/orders', { method: 'POST', body: body })
         .then(function (data) {
           try { sessionStorage.setItem('as_order', JSON.stringify(data)); } catch (err) {}
@@ -68,11 +75,18 @@
         })
         .catch(function (err) {
           errEl.textContent = err.message;
+          if (errEl.focus) errEl.focus();
           btn.disabled = false;
+          btn.removeAttribute('aria-busy');
         });
     });
   }
 
   document.addEventListener('DOMContentLoaded', init);
-  document.addEventListener('langchange', function () { fillGovernorates(); loadSummary(); });
+  document.addEventListener('langchange', function () {
+    fillGovernorates();
+    loadSummary();
+    var errEl = document.getElementById('checkout-error');
+    if (errEl) errEl.textContent = '';
+  });
 })();
