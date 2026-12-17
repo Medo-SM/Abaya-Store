@@ -7,7 +7,7 @@
     try { data = JSON.parse(sessionStorage.getItem('as_order') || 'null'); } catch (e) {}
     if (!data || !data.order) {
       box.innerHTML = '<div class="empty-state">' +
-        '<h2>' + I18N.t('order_not_found') + '</h2>' +
+        '<h1>' + I18N.t('order_not_found') + '</h1>' +
         '<p>' + I18N.t('cart_empty_sub') + '</p>' +
         '<a class="btn" href="product.html">' + I18N.t('cart_empty_btn') + '</a></div>';
       return;

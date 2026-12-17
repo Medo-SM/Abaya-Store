@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -35,18 +34,43 @@
 </header>
 
 <main id="main-content">
-<!------------------------------ contact ------------------------------>
-<div class="small-container about-page">
-    <h2 class="title" data-i18n="contact_title">Contact Us</h2>
-    <div class="about-text">
-        <p data-i18n="contact_intro">Questions about sizing, delivery, or an order? Message us on WhatsApp.</p>
-        <p class="cart-note" data-i18n="contact_response">We usually reply within a day.</p>
-        <p><a class="btn whatsapp-btn" id="wa-link" href="https://wa.me/967700000000" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> <span data-i18n="contact_send_whatsapp">Chat on WhatsApp</span></a></p>
-        <p><span data-i18n="email">Email</span>: <a href="mailto:admin@abayastore.local">admin@abayastore.local</a></p>
+<section class="page-hero">
+    <div class="small-container">
+        <div class="page-heading">
+            <h1 class="page-title" data-i18n="contact_title">Contact Us</h1>
+            <p class="page-sub" data-i18n="contact_sub">Questions about sizing, delivery or an order? Reach us directly on WhatsApp or by email.</p>
+        </div>
     </div>
-</div>
+</section>
 
-  </main>
+<section class="contact-section">
+    <div class="small-container contact-layout">
+        <div class="contact-intro">
+            <p class="contact-lead" data-i18n="contact_intro">Questions about sizing, delivery, or an order? Message us on WhatsApp and we will reply as soon as we can.</p>
+            <p class="contact-response"><span class="response-dot" aria-hidden="true"></span><span data-i18n="contact_response">We usually reply within a day.</span></p>
+        </div>
+        <div class="contact-card">
+            <div class="contact-row">
+                <div class="contact-row-copy">
+                    <h2 class="contact-row-title" data-i18n="contact_whatsapp_title">WhatsApp</h2>
+                    <p data-i18n="contact_whatsapp_desc">Send us a message with your question or order number — it is the fastest way to reach us.</p>
+                </div>
+                <a class="btn whatsapp-btn" id="wa-link" href="https://wa.me/967700000000" target="_blank" rel="noopener">
+                    <svg class="wa-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.04 2a9.9 9.9 0 0 0-8.42 15.13L2.2 21.9l4.9-1.39A9.9 9.9 0 1 0 12.04 2Zm0 1.8a8.1 8.1 0 0 1 4.2 15.02 8.06 8.06 0 0 1-4.2 1.18 8.06 8.06 0 0 1-4.1-1.12l-.36-.22-2.9.82.84-2.78-.24-.4A8.1 8.1 0 0 1 12.04 3.8Zm-3.1 4.25c-.15 0-.4.05-.62.29-.22.24-.86.84-.86 2.04 0 1.2.88 2.36 1 2.53.13.16 1.72 2.75 4.3 3.76 2.14.84 2.58.68 3.05.63.47-.05 1.5-.61 1.72-1.2.21-.6.21-1.1.15-1.2-.06-.11-.22-.18-.47-.3-.24-.13-1.5-.74-1.73-.83-.23-.08-.4-.12-.57.13-.16.24-.65.82-.8 1-.14.16-.29.19-.53.06-.24-.13-1.03-.38-1.96-1.2-.72-.64-1.2-1.43-1.35-1.67-.14-.24-.01-.38.11-.5.11-.11.24-.29.36-.43.12-.15.16-.25.24-.41.08-.17.04-.31-.02-.44-.06-.12-.56-1.37-.77-1.87-.2-.48-.4-.42-.56-.42h-.48Z"/></svg>
+                    <span data-i18n="contact_send_whatsapp">Chat on WhatsApp</span>
+                </a>
+            </div>
+            <div class="contact-row">
+                <div class="contact-row-copy">
+                    <h2 class="contact-row-title" data-i18n="email">Email</h2>
+                    <p data-i18n="contact_email_desc">For longer questions, collaborations or wholesale enquiries.</p>
+                </div>
+                <a class="contact-link" href="mailto:admin@abayastore.local">admin@abayastore.local</a>
+            </div>
+        </div>
+    </div>
+</section>
+</main>
 
 <!-- ----------------------------footer------------------------ -->
   <div class="footer">
