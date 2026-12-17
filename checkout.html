@@ -35,38 +35,59 @@
 </header>
 
 <main id="main-content">
-<!------------------------------ checkout ------------------------------>
-<div class="small-container checkout-page">
-    <h2 class="title" data-i18n="checkout_title">Checkout</h2>
-    <div class="row checkout-grid">
-        <div class="checkout-form-col">
-            <h3 data-i18n="delivery_details">Delivery Details</h3>
-            <p class="form-error" id="checkout-error" role="alert"></p>
-            <form id="checkout-form" novalidate>
-                <label for="co-name" data-i18n="full_name">Full Name</label>
-                <input type="text" id="co-name" name="name" autocomplete="name" required>
-                <label for="co-phone" data-i18n="phone">Phone Number</label>
-                <input type="tel" id="co-phone" name="phone" autocomplete="tel" inputmode="tel" required placeholder="77xxxxxxx">
-                <label for="co-governorate" data-i18n="governorate">Governorate</label>
-                <select id="co-governorate" name="governorate" required></select>
-                <label for="co-city" data-i18n="city">City / District</label>
-                <input type="text" id="co-city" name="city" autocomplete="address-level2">
-                <label for="co-address" data-i18n="address">Full Address</label>
-                <textarea id="co-address" name="address" rows="3" required></textarea>
-                <label for="co-notes" data-i18n="notes_optional">Notes (optional)</label>
-                <textarea id="co-notes" name="notes" rows="2"></textarea>
-                <p class="cart-note" data-i18n="cart_note">Delivery fee is confirmed in the WhatsApp conversation.</p>
-                <button type="submit" class="btn" id="place-order-btn" data-i18n="place_order">Place Order (Cash on Delivery)</button>
-            </form>
-        </div>
-        <div class="checkout-summary-col">
-            <h3 data-i18n="order_summary">Order Summary</h3>
-            <div id="checkout-summary"><p class="no-results" data-i18n="loading">Loading...</p></div>
+<section class="page-hero">
+    <div class="small-container">
+        <div class="page-heading">
+            <h1 class="page-title" data-i18n="checkout_title">Checkout</h1>
+            <p class="page-sub" data-i18n="checkout_sub">Enter your delivery details and confirm your order.</p>
         </div>
     </div>
-</div>
+</section>
 
-  </main>
+<!------------------------------ checkout ------------------------------>
+<div class="small-container checkout-page">
+    <div class="checkout-grid">
+        <section class="checkout-card checkout-form-col">
+            <h2 class="panel-title" data-i18n="delivery_details">Delivery Details</h2>
+            <p class="form-error" id="checkout-error" role="alert"></p>
+            <form id="checkout-form" novalidate>
+                <div class="form-field">
+                    <label for="co-name" data-i18n="full_name">Full Name</label>
+                    <input type="text" id="co-name" name="name" autocomplete="name" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="co-phone" data-i18n="phone">Phone Number</label>
+                        <input type="tel" id="co-phone" name="phone" autocomplete="tel" inputmode="tel" required placeholder="77xxxxxxx">
+                    </div>
+                    <div class="form-field">
+                        <label for="co-governorate" data-i18n="governorate">Governorate</label>
+                        <select id="co-governorate" name="governorate" required></select>
+                    </div>
+                </div>
+                <div class="form-field">
+                    <label for="co-city" data-i18n="city">City / District</label>
+                    <input type="text" id="co-city" name="city" autocomplete="address-level2">
+                </div>
+                <div class="form-field">
+                    <label for="co-address" data-i18n="address">Full Address</label>
+                    <textarea id="co-address" name="address" rows="3" required></textarea>
+                </div>
+                <div class="form-field">
+                    <label for="co-notes" data-i18n="notes_optional">Notes (optional)</label>
+                    <textarea id="co-notes" name="notes" rows="2"></textarea>
+                </div>
+                <p class="cart-note" data-i18n="cart_note">Delivery fee is confirmed in the WhatsApp conversation.</p>
+                <button type="submit" class="btn checkout-submit" id="place-order-btn" data-i18n="place_order">Place Order (Cash on Delivery)</button>
+            </form>
+        </section>
+        <aside class="checkout-summary checkout-summary-col">
+            <h2 class="panel-title" data-i18n="order_summary">Order Summary</h2>
+            <div id="checkout-summary"><p class="no-results" data-i18n="loading">Loading...</p></div>
+        </aside>
+    </div>
+</div>
+</main>
 
 <!-- ----------------------------footer------------------------ -->
   <div class="footer">

@@ -1,6 +1,6 @@
 // Account page: login/register toggle (tutorial style), profile + order history.
 (function () {
-  var LoginForm, RegForm, Indicator, errEl;
+  var LoginForm, RegForm, errEl;
   var currentMode = 'login';
 
   function fmtDate(v) {
@@ -18,15 +18,11 @@
     else form.removeAttribute('aria-hidden');
   }
 
-  function dirSign() { return document.documentElement.dir === 'rtl' ? -1 : 1; }
-
   function setMode(mode) {
     currentMode = mode === 'register' ? 'register' : 'login';
-    var d = dirSign();
     var showRegister = currentMode === 'register';
-    LoginForm.style.transform = 'translateX(' + (showRegister ? -300 * d : 0) + 'px)';
-    RegForm.style.transform = 'translateX(' + (showRegister ? 0 : 300 * d) + 'px)';
-    Indicator.style.transform = 'translateX(' + (showRegister ? 140 * d : 0) + 'px)';
+    LoginForm.hidden = showRegister;
+    RegForm.hidden = !showRegister;
     setInactive(LoginForm, showRegister);
     setInactive(RegForm, !showRegister);
     var loginTab = document.getElementById('login-tab');
@@ -69,11 +65,14 @@
         box.innerHTML = data.orders.map(function (o) {
           var ar = I18N.getLang() === 'ar';
           var items = o.items.map(function (i) {
-            return (ar ? i.name_ar : i.name_en) + ' (' + i.size + ') x' + i.quantity;
+            return Store.esc(ar ? i.name_ar : i.name_en) + ' (' + Store.esc(i.size) + ') ×' + i.quantity;
           }).join(', ');
-          return '<div class="order-card"><strong>#' + o.id + '</strong> — ' +
-            I18N.t('status_' + o.status) + '<br>' + Store.esc(items) +
-            '<br>' + I18N.formatPrice(o.subtotal) + ' &middot; ' + fmtDate(o.created_at) + '</div>';
+          return '<article class="order-card">' +
+            '<div class="order-card-head"><strong>#' + o.id + '</strong>' +
+              '<span class="order-status status-' + Store.esc(o.status) + '">' + I18N.t('status_' + o.status) + '</span></div>' +
+            '<p class="order-card-items">' + items + '</p>' +
+            '<div class="order-card-foot"><span>' + I18N.formatPrice(o.subtotal) + '</span><span>' + fmtDate(o.created_at) + '</span></div>' +
+            '</article>';
         }).join('');
       })
       .catch(function () { box.innerHTML = '<p>' + I18N.t('error_generic') + '</p>'; });
@@ -109,7 +108,6 @@
   document.addEventListener('DOMContentLoaded', function () {
     LoginForm = document.getElementById('login-form');
     RegForm = document.getElementById('register-form');
-    Indicator = document.getElementById('indicator');
     errEl = document.getElementById('auth-error');
     if (!LoginForm) return;
     var loginTab = document.getElementById('login-tab');

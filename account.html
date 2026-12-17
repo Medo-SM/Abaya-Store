@@ -35,44 +35,69 @@
 </header>
 
 <main id="main-content">
+<section class="page-hero">
+    <div class="small-container">
+        <div class="page-heading">
+            <h1 class="page-title" data-i18n="account_title">My Account</h1>
+            <p class="page-sub" data-i18n="account_sub">Sign in to track your orders and check out faster.</p>
+        </div>
+    </div>
+</section>
+
 <!------------------------------ account page ------------------------------>
 <div class="account-page">
-    <div class="container">
-        <div class="row">
-            <div class="col-2">
-                <img src="images/BigPic.jpg" alt="">
-            </div>
-            <div class="col-2">
+    <div class="small-container">
+        <div class="account-layout">
+            <figure class="account-visual">
+                <img src="images/BigPic.jpg" alt="Three women wearing abayas walking with shopping bags along a waterfront" data-i18n-alt="hero_alt" width="1000" height="655" loading="lazy" decoding="async">
+                <figcaption data-i18n="about_lead">Timeless abayas, made with care in Yemen.</figcaption>
+            </figure>
+            <div class="account-panel">
                 <div id="auth-view" class="form-container">
-                    <div class="form-btn" role="tablist" aria-label="Account">
+                    <div class="form-btn" role="tablist" aria-label="Account" data-i18n-aria="account_title">
                         <button type="button" class="form-tab" id="login-tab" role="tab" aria-selected="true" aria-controls="login-form" data-i18n="login_title">Login</button>
                         <button type="button" class="form-tab" id="register-tab" role="tab" aria-selected="false" aria-controls="register-form" data-i18n="register_title">Register</button>
-                        <hr id="indicator" aria-hidden="true">
                     </div>
                     <p class="form-error" id="auth-error" role="alert"></p>
                     <form id="login-form" role="tabpanel" aria-labelledby="login-tab">
-                        <label class="sr-only" for="login-email" data-i18n="email">Email</label>
-                        <input type="email" id="login-email" name="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" data-i18n-ph="email">
-                        <label class="sr-only" for="login-password" data-i18n="password">Password</label>
-                        <input type="password" id="login-password" name="password" autocomplete="current-password" required placeholder="Password" data-i18n-ph="password">
+                        <div class="form-field">
+                            <label for="login-email" data-i18n="email">Email</label>
+                            <input type="email" id="login-email" name="email" autocomplete="email" inputmode="email" required placeholder="name@example.com">
+                        </div>
+                        <div class="form-field">
+                            <label for="login-password" data-i18n="password">Password</label>
+                            <input type="password" id="login-password" name="password" autocomplete="current-password" required placeholder="Password" data-i18n-ph="password">
+                        </div>
                         <button type="submit" class="btn" data-i18n="login_btn">Login</button>
                     </form>
-                    <form id="register-form" role="tabpanel" aria-labelledby="register-tab">
-                        <label class="sr-only" for="reg-name" data-i18n="name">Name</label>
-                        <input type="text" id="reg-name" name="name" autocomplete="name" required placeholder="Name" data-i18n-ph="name">
-                        <label class="sr-only" for="reg-email" data-i18n="email">Email</label>
-                        <input type="email" id="reg-email" name="email" autocomplete="email" inputmode="email" required placeholder="name@example.com" data-i18n-ph="email">
-                        <label class="sr-only" for="reg-phone" data-i18n="phone">Phone Number</label>
-                        <input type="tel" id="reg-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="Phone (optional)" data-i18n-ph="phone">
-                        <label class="sr-only" for="reg-password" data-i18n="password">Password</label>
-                        <input type="password" id="reg-password" name="password" autocomplete="new-password" required placeholder="Password" data-i18n-ph="password">
+                    <form id="register-form" role="tabpanel" aria-labelledby="register-tab" hidden>
+                        <div class="form-field">
+                            <label for="reg-name" data-i18n="name">Name</label>
+                            <input type="text" id="reg-name" name="name" autocomplete="name" required placeholder="Name" data-i18n-ph="name">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-email" data-i18n="email">Email</label>
+                            <input type="email" id="reg-email" name="email" autocomplete="email" inputmode="email" required placeholder="name@example.com">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-phone" data-i18n="phone_optional">Phone Number (optional)</label>
+                            <input type="tel" id="reg-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="77xxxxxxx">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-password" data-i18n="password">Password</label>
+                            <input type="password" id="reg-password" name="password" autocomplete="new-password" required placeholder="Password" data-i18n-ph="password">
+                        </div>
                         <button type="submit" class="btn" data-i18n="register_btn">Register</button>
                     </form>
                 </div>
                 <div id="profile-view" class="profile-view" hidden>
-                    <h2 id="welcome-text"></h2>
-                    <p><a href="admin.html" id="admin-link" hidden data-i18n="nav_admin">Admin</a></p>
-                    <button type="button" class="btn" id="logout-btn" data-i18n="logout">Logout</button>
+                    <div class="profile-head">
+                        <h2 id="welcome-text"></h2>
+                        <div class="profile-actions">
+                            <a href="admin.html" id="admin-link" class="btn btn-secondary btn-small" hidden data-i18n="nav_admin">Admin</a>
+                            <button type="button" class="btn btn-secondary btn-small" id="logout-btn" data-i18n="logout">Logout</button>
+                        </div>
+                    </div>
                     <h3 data-i18n="my_orders">My Orders</h3>
                     <div id="my-orders"></div>
                 </div>
@@ -80,8 +105,7 @@
         </div>
     </div>
 </div>
-
-  </main>
+</main>
 
 <!-- ----------------------------footer------------------------ -->
   <div class="footer">

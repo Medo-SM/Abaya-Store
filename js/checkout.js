@@ -35,18 +35,28 @@
     var btn = document.getElementById('place-order-btn');
     Store.api('/api/cart?' + Store.langQuery()).then(function (data) {
       if (!data.items.length) {
-        box.innerHTML = '<p class="no-results">' + I18N.t('cart_empty') + '<br><br>' +
-          '<a class="btn" href="product.html">' + I18N.t('cart_empty_btn') + '</a></p>';
+        box.innerHTML = '<div class="empty-state empty-state--compact">' +
+          '<h2>' + I18N.t('cart_empty') + '</h2>' +
+          '<p>' + I18N.t('cart_empty_sub') + '</p>' +
+          '<a class="btn" href="product.html">' + I18N.t('cart_empty_btn') + '</a></div>';
         if (btn) btn.disabled = true;
         return;
       }
       if (btn) btn.disabled = false;
       var rows = data.items.map(function (i) {
-        return '<div class="summary-row"><span>' + Store.esc(i.name) + ' (' + Store.esc(i.size) + ') ×' + i.quantity +
-          '</span><span>' + I18N.formatPrice(i.lineTotal) + '</span></div>';
+        return '<div class="summary-item">' +
+          '<div class="summary-item-info">' +
+            '<span class="summary-item-name">' + Store.esc(i.name) + '</span>' +
+            '<span class="summary-item-meta">' + I18N.t('size_label') + ': ' + Store.esc(i.size) +
+              ' &middot; ' + I18N.t('quantity') + ': ' + i.quantity + '</span>' +
+          '</div>' +
+          '<span class="summary-item-price">' + I18N.formatPrice(i.lineTotal) + '</span>' +
+        '</div>';
       }).join('');
       box.innerHTML = rows +
-        '<div class="summary-row summary-total"><span>' + I18N.t('cart_subtotal_label') + '</span><span>' +
+        '<div class="summary-row"><span>' + I18N.t('cart_subtotal_label') + '</span><span>' +
+        I18N.formatPrice(data.subtotal) + '</span></div>' +
+        '<div class="summary-row summary-total"><span>' + I18N.t('cart_total_label') + '</span><span>' +
         I18N.formatPrice(data.subtotal) + '</span></div>' +
         '<p class="cart-note">' + I18N.t('cart_note') + '</p>';
     }).catch(function () {
