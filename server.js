@@ -311,6 +311,165 @@ app.get('/api/products/:id', (req, res) => {
   });
 });
 
+// --- product comments -------------------------------------------------------
+const REPORT_REASONS = ['spam', 'offensive', 'misleading', 'other'];
+const COMMENT_MIN_LENGTH = 2;
+const COMMENT_MAX_LENGTH = 1000;
+
+function validateComment(raw) {
+  const value = cleanText(raw, COMMENT_MAX_LENGTH + 1);
+  if (value.length < COMMENT_MIN_LENGTH) return { error: `Comment must be at least ${COMMENT_MIN_LENGTH} characters` };
+  if (value.length > COMMENT_MAX_LENGTH) return { error: `Comment must be at most ${COMMENT_MAX_LENGTH} characters` };
+  return { value };
+}
+
+function maskReviewerName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Customer';
+  if (parts.length === 1) return parts[0];
+  return parts[0] + ' ' + parts[parts.length - 1].charAt(0).toUpperCase() + '.';
+}
+
+function purchaseInfo(userId, productId) {
+  const row = db.prepare(`
+    SELECT oi.size FROM orders o
+    JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.user_id = ? AND oi.product_id = ? AND o.status != 'cancelled'
+    ORDER BY o.id DESC, oi.id DESC LIMIT 1
+  `).get(userId, productId);
+  return row ? { verified: true, size: row.size } : { verified: false, size: null };
+}
+
+function publicCommentView(row, req, reportedSet) {
+  const info = purchaseInfo(row.user_id, row.product_id);
+  return {
+    id: row.id,
+    text: row.body,
+    userName: maskReviewerName(row.author_name),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at || null,
+    verifiedPurchase: info.verified,
+    size: info.size,
+    mine: !!(req.user && req.user.id === row.user_id),
+    reportedByMe: !!(reportedSet && reportedSet.has(row.id)),
+  };
+}
+
+app.get('/api/products/:id/comments', (req, res) => {
+  const productId = intId(req.params.id);
+  if (!productId) return res.status(404).json({ error: 'Product not found' });
+  if (!db.prepare('SELECT id FROM products WHERE id = ?').get(productId)) {
+    return res.status(404).json({ error: 'Product not found' });
+  }
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const perPage = Math.min(20, Math.max(1, parseInt(req.query.perPage, 10) || 5));
+  const total = db.prepare(
+    'SELECT COUNT(*) AS c FROM product_comments WHERE product_id = ? AND deleted_at IS NULL'
+  ).get(productId).c;
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const safePage = Math.min(page, pages);
+  const rows = db.prepare(`
+    SELECT c.*, u.name AS author_name
+    FROM product_comments c JOIN users u ON u.id = c.user_id
+    WHERE c.product_id = ? AND c.deleted_at IS NULL
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT ? OFFSET ?
+  `).all(productId, perPage, (safePage - 1) * perPage);
+  const reportedSet = new Set();
+  if (req.user && rows.length) {
+    const marks = rows.map(() => '?').join(',');
+    db.prepare(`SELECT comment_id FROM comment_reports WHERE reporter_user_id = ? AND comment_id IN (${marks})`)
+      .all(req.user.id, ...rows.map((r) => r.id))
+      .forEach((r) => reportedSet.add(r.comment_id));
+  }
+  let myComment = null;
+  if (req.user) {
+    const mine = db.prepare(`
+      SELECT id, body, created_at, updated_at FROM product_comments
+      WHERE product_id = ? AND user_id = ? AND deleted_at IS NULL
+    `).get(productId, req.user.id);
+    if (mine) myComment = { id: mine.id, text: mine.body, createdAt: mine.created_at, updatedAt: mine.updated_at || null };
+  }
+  res.json({
+    comments: rows.map((row) => publicCommentView(row, req, reportedSet)),
+    total, page: safePage, perPage, pages,
+    signedIn: !!req.user,
+    myComment,
+  });
+});
+
+app.post('/api/products/:id/comments', requireAuth, (req, res) => {
+  const productId = intId(req.params.id);
+  if (!productId) return res.status(404).json({ error: 'Product not found' });
+  if (!db.prepare('SELECT id FROM products WHERE id = ?').get(productId)) {
+    return res.status(404).json({ error: 'Product not found' });
+  }
+  const { value: text, error } = validateComment(req.body && req.body.text);
+  if (error) return res.status(400).json({ error });
+  const existing = db.prepare(
+    'SELECT id FROM product_comments WHERE product_id = ? AND user_id = ? AND deleted_at IS NULL'
+  ).get(productId, req.user.id);
+  if (existing) return res.status(409).json({ error: 'You already commented on this product', code: 'COMMENT_EXISTS' });
+  const info = db.prepare(
+    'INSERT INTO product_comments(product_id, user_id, body) VALUES(?,?,?)'
+  ).run(productId, req.user.id, text);
+  const row = db.prepare(`
+    SELECT c.*, u.name AS author_name FROM product_comments c
+    JOIN users u ON u.id = c.user_id WHERE c.id = ?
+  `).get(info.lastInsertRowid);
+  res.status(201).json({ comment: publicCommentView(row, req, new Set()) });
+});
+
+app.put('/api/comments/:id', requireAuth, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Comment not found' });
+  const existing = db.prepare('SELECT * FROM product_comments WHERE id = ? AND deleted_at IS NULL').get(id);
+  if (!existing) return res.status(404).json({ error: 'Comment not found' });
+  if (existing.user_id !== req.user.id) return res.status(403).json({ error: 'You can only edit your own comment' });
+  const { value: text, error } = validateComment(req.body && req.body.text);
+  if (error) return res.status(400).json({ error });
+  db.prepare("UPDATE product_comments SET body = ?, updated_at = datetime('now') WHERE id = ?").run(text, id);
+  const row = db.prepare(`
+    SELECT c.*, u.name AS author_name FROM product_comments c
+    JOIN users u ON u.id = c.user_id WHERE c.id = ?
+  `).get(id);
+  res.json({ comment: publicCommentView(row, req, new Set()) });
+});
+
+app.delete('/api/comments/:id', requireAuth, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Comment not found' });
+  const existing = db.prepare('SELECT * FROM product_comments WHERE id = ? AND deleted_at IS NULL').get(id);
+  if (!existing) return res.status(404).json({ error: 'Comment not found' });
+  if (existing.user_id !== req.user.id) return res.status(403).json({ error: 'You can only delete your own comment' });
+  const remove = db.transaction(() => {
+    db.prepare("UPDATE product_comments SET deleted_at = datetime('now'), deleted_by = ? WHERE id = ?").run(req.user.id, id);
+    db.prepare("UPDATE comment_reports SET status = 'resolved', resolved_at = datetime('now') WHERE comment_id = ? AND status = 'open'").run(id);
+  });
+  remove();
+  res.json({ ok: true });
+});
+
+app.post('/api/comments/:id/report', requireAuth, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Comment not found' });
+  const comment = db.prepare('SELECT * FROM product_comments WHERE id = ? AND deleted_at IS NULL').get(id);
+  if (!comment) return res.status(404).json({ error: 'Comment not found' });
+  if (comment.user_id === req.user.id) return res.status(400).json({ error: 'You cannot report your own comment' });
+  const reason = cleanText(req.body && req.body.reason, 40);
+  if (!REPORT_REASONS.includes(reason)) return res.status(400).json({ error: 'Invalid report reason' });
+  const details = cleanText(req.body && req.body.details, 300);
+  if (reason === 'other' && !details) return res.status(400).json({ error: 'Please describe the issue' });
+  const existing = db.prepare(
+    'SELECT id FROM comment_reports WHERE comment_id = ? AND reporter_user_id = ?'
+  ).get(id, req.user.id);
+  if (existing) return res.status(409).json({ error: 'You already reported this comment', code: 'ALREADY_REPORTED' });
+  db.prepare(
+    'INSERT INTO comment_reports(comment_id, reporter_user_id, reason, details) VALUES(?,?,?,?)'
+  ).run(id, req.user.id, reason, details);
+  res.status(201).json({ ok: true, reported: true });
+});
+
 app.get('/api/categories', (req, res) => {
   const rows = db
     .prepare('SELECT category, COUNT(*) AS count FROM products GROUP BY category ORDER BY category')
@@ -1136,6 +1295,119 @@ app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
   const info = db.prepare('DELETE FROM products WHERE id = ?').run(id);
   if (!info.changes) return res.status(404).json({ error: 'Product not found' });
   res.json({ ok: true });
+});
+
+const COMMENT_FILTERS = ['all', 'reported', 'removed'];
+
+app.get('/api/admin/comments', requireAdmin, (req, res) => {
+  const filter = COMMENT_FILTERS.includes(req.query.filter) ? req.query.filter : 'all';
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const perPage = Math.min(50, Math.max(1, parseInt(req.query.perPage, 10) || 20));
+  const counts = {
+    all: db.prepare('SELECT COUNT(*) AS c FROM product_comments').get().c,
+    reported: db.prepare(`
+      SELECT COUNT(*) AS c FROM product_comments c
+      WHERE c.deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id AND r.status = 'open'
+      )
+    `).get().c,
+    removed: db.prepare('SELECT COUNT(*) AS c FROM product_comments WHERE deleted_at IS NOT NULL').get().c,
+  };
+  let where = '';
+  if (filter === 'reported') {
+    where = "WHERE c.deleted_at IS NULL AND EXISTS (SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id AND r.status = 'open')";
+  } else if (filter === 'removed') {
+    where = 'WHERE c.deleted_at IS NOT NULL';
+  }
+  const total = counts[filter];
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const safePage = Math.min(page, pages);
+  const rows = db.prepare(`
+    SELECT c.*, u.name AS author_name, u.email AS author_email,
+      p.name_en AS product_name_en, p.name_ar AS product_name_ar,
+      d.name AS deleted_by_name
+    FROM product_comments c
+    JOIN users u ON u.id = c.user_id
+    JOIN products p ON p.id = c.product_id
+    LEFT JOIN users d ON d.id = c.deleted_by
+    ${where}
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT ? OFFSET ?
+  `).all(perPage, (safePage - 1) * perPage);
+  const reportsByComment = new Map();
+  if (rows.length) {
+    const marks = rows.map(() => '?').join(',');
+    const reports = db.prepare(`
+      SELECT r.*, u.name AS reporter_name, u.email AS reporter_email
+      FROM comment_reports r JOIN users u ON u.id = r.reporter_user_id
+      WHERE r.comment_id IN (${marks})
+      ORDER BY r.created_at DESC, r.id DESC
+    `).all(...rows.map((r) => r.id));
+    for (const r of reports) {
+      if (!reportsByComment.has(r.comment_id)) reportsByComment.set(r.comment_id, []);
+      reportsByComment.get(r.comment_id).push({
+        id: r.id,
+        reporterName: r.reporter_name,
+        reporterEmail: r.reporter_email,
+        reason: r.reason,
+        details: r.details,
+        status: r.status,
+        createdAt: r.created_at,
+        resolvedAt: r.resolved_at || null,
+      });
+    }
+  }
+  const lang = langOf(req);
+  res.json({
+    comments: rows.map((r) => {
+      const reports = reportsByComment.get(r.id) || [];
+      return {
+        id: r.id,
+        productId: r.product_id,
+        productName: lang === 'ar' ? r.product_name_ar : r.product_name_en,
+        productNameEn: r.product_name_en,
+        productNameAr: r.product_name_ar,
+        userName: r.author_name,
+        userEmail: r.author_email,
+        text: r.body,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at || null,
+        deletedAt: r.deleted_at || null,
+        deletedByName: r.deleted_by_name || null,
+        reportCount: reports.filter((x) => x.status === 'open').length,
+        reports,
+      };
+    }),
+    total, page: safePage, perPage, pages,
+    filter, counts,
+  });
+});
+
+app.delete('/api/admin/comments/:id', requireAdmin, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Comment not found' });
+  const existing = db.prepare('SELECT * FROM product_comments WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Comment not found' });
+  const remove = db.transaction(() => {
+    if (!existing.deleted_at) {
+      db.prepare("UPDATE product_comments SET deleted_at = datetime('now'), deleted_by = ? WHERE id = ?").run(req.user.id, id);
+    }
+    db.prepare("UPDATE comment_reports SET status = 'resolved', resolved_at = datetime('now') WHERE comment_id = ? AND status = 'open'").run(id);
+  });
+  remove();
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/comments/:id/dismiss-reports', requireAdmin, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Comment not found' });
+  if (!db.prepare('SELECT id FROM product_comments WHERE id = ?').get(id)) {
+    return res.status(404).json({ error: 'Comment not found' });
+  }
+  const info = db.prepare(
+    "UPDATE comment_reports SET status = 'resolved', resolved_at = datetime('now') WHERE comment_id = ? AND status = 'open'"
+  ).run(id);
+  res.json({ ok: true, dismissed: info.changes });
 });
 
 app.get('/api/admin/orders', requireAdmin, (req, res) => {

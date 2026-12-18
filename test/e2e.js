@@ -214,6 +214,13 @@ async function testI18n() {
       contactJs.includes('mailto:'));
     check('admin settings form includes a contact email field',
       adminJs.includes('name="contact_email"') && adminJs.includes('contact_email_label'));
+    const productDetailsHtml = pagesHtml['/product-details.html'];
+    check('product detail page includes the comments region',
+      productDetailsHtml.includes('id="product-comments"') && productDetailsHtml.includes('class="product-comments"'));
+    check('admin UI registers the comments moderation tab and panel',
+      adminJs.includes("'comments'") && adminJs.includes('id="tab-comments"') && adminJs.includes('loadComments'));
+    check('stylesheet includes comment and moderation styles',
+      cssText.includes('.product-comments') && cssText.includes('.comment-card') && cssText.includes('.admin-comment-list'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -538,6 +545,194 @@ async function testI18n() {
     check('deleting a product removes it from favorites', r.status === 200 && r.data.items.length === 0 && r.data.count === 0);
     r = await admin.fetch('/api/admin/products/abc', { method: 'DELETE' });
     check('non-numeric admin product id is 404', r.status === 404, `got ${r.status}`);
+
+    // --- product comments & reports ---
+    const cAnon = new Jar();
+    r = await cAnon.fetch('/api/products/1/comments');
+    check('public comments start empty',
+      r.status === 200 && r.data.comments.length === 0 && r.data.total === 0 &&
+      r.data.signedIn === false && r.data.myComment === null, JSON.stringify(r.data));
+    r = await cAnon.fetch('/api/products/999/comments');
+    check('comments for a missing product are 404', r.status === 404);
+    r = await cAnon.fetch('/api/products/abc/comments');
+    check('comments for a non-numeric product id are 404', r.status === 404);
+    r = await cAnon.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'Nice abaya' } });
+    check('guests must sign in to comment (401)', r.status === 401);
+    r = await cAnon.fetch('/api/comments/1/report', { method: 'POST', body: { reason: 'spam' } });
+    check('guests must sign in to report (401)', r.status === 401);
+    r = await user.fetch('/api/products/1/comments', { method: 'POST', body: { text: ' ' } });
+    check('too-short comment rejected', r.status === 400, JSON.stringify(r.data));
+    r = await user.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'x'.repeat(1001) } });
+    check('overlong comment rejected', r.status === 400, JSON.stringify(r.data));
+    r = await user.fetch('/api/products/999/comments', { method: 'POST', body: { text: 'Valid comment' } });
+    check('posting a comment on a missing product is 404', r.status === 404);
+    r = await user.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'Lovely fabric and fast delivery.' } });
+    check('signed-in customer posts a comment',
+      r.status === 201 && r.data.comment && r.data.comment.id > 0 &&
+      r.data.comment.text === 'Lovely fabric and fast delivery.' &&
+      r.data.comment.userName === 'E2E U.' && r.data.comment.verifiedPurchase === false &&
+      r.data.comment.size === null && r.data.comment.mine === true &&
+      r.data.comment.reportedByMe === false, JSON.stringify(r.data));
+    const userCommentId = r.data.comment.id;
+    r = await user.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'Second active comment' } });
+    check('one active comment per customer per product (409)',
+      r.status === 409 && r.data.code === 'COMMENT_EXISTS', JSON.stringify(r.data));
+    r = await guest.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'Great quality abaya, highly recommend.' } });
+    check('verified buyer comment includes purchase size badge',
+      r.status === 201 && r.data.comment.userName === 'Second U.' &&
+      r.data.comment.verifiedPurchase === true && r.data.comment.size === 'M' &&
+      r.data.comment.mine === true, JSON.stringify(r.data));
+    const guestCommentId = r.data.comment.id;
+    r = await user.fetch('/api/products/1/comments');
+    check('public comment list masks names and marks ownership',
+      r.status === 200 && r.data.total === 2 && r.data.comments.length === 2 &&
+      r.data.comments[0].id === guestCommentId && r.data.comments[0].userName === 'Second U.' &&
+      r.data.comments[0].verifiedPurchase === true && r.data.comments[0].size === 'M' &&
+      r.data.comments[0].mine === false &&
+      r.data.comments[1].id === userCommentId && r.data.comments[1].userName === 'E2E U.' &&
+      r.data.comments[1].mine === true && r.data.signedIn === true &&
+      r.data.myComment && r.data.myComment.id === userCommentId, JSON.stringify(r.data));
+    check('comment payloads omit star-rating fields',
+      r.data.comments.every((c) => !('rating' in c) && !('stars' in c)) && !('rating' in r.data));
+    r = await cAnon.fetch('/api/products/1/comments');
+    check('anonymous comment list includes no personal state',
+      r.status === 200 && r.data.signedIn === false && r.data.myComment === null &&
+      r.data.comments.every((c) => c.mine === false && c.reportedByMe === false),
+      JSON.stringify(r.data));
+    r = await cAnon.fetch('/api/products/1/comments?perPage=1&page=1');
+    check('comment list paginates',
+      r.status === 200 && r.data.comments.length === 1 && r.data.total === 2 &&
+      r.data.pages === 2 && r.data.page === 1 && r.data.perPage === 1, JSON.stringify(r.data));
+    r = await cAnon.fetch('/api/products/1/comments?perPage=1&page=2');
+    check('second comment page returns the older comment',
+      r.status === 200 && r.data.comments.length === 1 && r.data.comments[0].id === userCommentId);
+
+    r = await cAnon.fetch(`/api/comments/${userCommentId}`, { method: 'PUT', body: { text: 'Anonymous edit' } });
+    check('guests cannot edit comments (401)', r.status === 401);
+    r = await guest.fetch(`/api/comments/${userCommentId}`, { method: 'PUT', body: { text: 'Not my comment' } });
+    check('customers cannot edit another customer comment (403)', r.status === 403);
+    r = await user.fetch(`/api/comments/${userCommentId}`, { method: 'PUT', body: { text: 'a' } });
+    check('comment edit validates length', r.status === 400);
+    r = await user.fetch(`/api/comments/${userCommentId}`, { method: 'PUT', body: { text: 'Updated: lovely fabric.' } });
+    check('author edits own comment and updatedAt is set',
+      r.status === 200 && r.data.comment && r.data.comment.text === 'Updated: lovely fabric.' &&
+      typeof r.data.comment.updatedAt === 'string' && r.data.comment.updatedAt.length > 0 &&
+      r.data.comment.mine === true && r.data.comment.verifiedPurchase === false, JSON.stringify(r.data));
+    r = await guest.fetch(`/api/comments/${userCommentId}`, { method: 'DELETE' });
+    check('customers cannot delete another customer comment (403)', r.status === 403);
+
+    r = await user.fetch(`/api/comments/${userCommentId}/report`, { method: 'POST', body: { reason: 'spam' } });
+    check('customers cannot report their own comment', r.status === 400);
+    r = await user.fetch(`/api/comments/${guestCommentId}/report`, { method: 'POST', body: { reason: 'bogus' } });
+    check('invalid report reason rejected', r.status === 400);
+    r = await user.fetch(`/api/comments/${guestCommentId}/report`, { method: 'POST', body: { reason: 'other' } });
+    check('report with reason other requires details', r.status === 400);
+    r = await user.fetch(`/api/comments/${guestCommentId}/report`, { method: 'POST', body: { reason: 'spam' } });
+    check('signed-in customer reports a comment', r.status === 201 && r.data.ok === true && r.data.reported === true, JSON.stringify(r.data));
+    r = await user.fetch(`/api/comments/${guestCommentId}/report`, { method: 'POST', body: { reason: 'spam' } });
+    check('duplicate report by the same customer is 409',
+      r.status === 409 && r.data.code === 'ALREADY_REPORTED', JSON.stringify(r.data));
+    r = await user.fetch('/api/products/1/comments');
+    check('reported comment is marked for its reporter',
+      r.data.comments.find((c) => c.id === guestCommentId).reportedByMe === true &&
+      r.data.comments.find((c) => c.id === userCommentId).reportedByMe === false, JSON.stringify(r.data.comments));
+    r = await guest.fetch(`/api/comments/${userCommentId}/report`, { method: 'POST', body: { reason: 'other', details: 'Mentions another shop.' } });
+    check('report with other reason and details succeeds', r.status === 201 && r.data.reported === true, JSON.stringify(r.data));
+    r = await user.fetch('/api/comments/9999/report', { method: 'POST', body: { reason: 'spam' } });
+    check('reporting a missing comment is 404', r.status === 404);
+    r = await user.fetch('/api/comments/abc/report', { method: 'POST', body: { reason: 'spam' } });
+    check('reporting a non-numeric comment id is 404', r.status === 404);
+
+    r = await cAnon.fetch('/api/admin/comments');
+    check('anonymous admin comments rejected (401)', r.status === 401);
+    r = await user.fetch('/api/admin/comments');
+    check('non-admin admin comments rejected (403)', r.status === 403);
+    r = await user.fetch(`/api/admin/comments/${userCommentId}`, { method: 'DELETE' });
+    check('non-admin comment removal rejected (403)', r.status === 403);
+    r = await user.fetch(`/api/admin/comments/${userCommentId}/dismiss-reports`, { method: 'POST', body: {} });
+    check('non-admin dismiss reports rejected (403)', r.status === 403);
+    r = await admin.fetch('/api/admin/comments?filter=reported');
+    check('admin reported filter lists reported comments and counts',
+      r.status === 200 && r.data.filter === 'reported' && r.data.total === 2 &&
+      r.data.comments.length === 2 && r.data.counts.all === 2 &&
+      r.data.counts.reported === 2 && r.data.counts.removed === 0 &&
+      r.data.comments.every((c) => c.reportCount === 1 && c.reports.length === 1 &&
+        c.reports[0].status === 'open' && c.reports[0].resolvedAt === null),
+      JSON.stringify(r.data));
+    const guestAdminComment = r.data.comments.find((c) => c.id === guestCommentId);
+    const userAdminComment = r.data.comments.find((c) => c.id === userCommentId);
+    check('admin comment payload includes reporter, reason, details and product info',
+      guestAdminComment && guestAdminComment.userName === 'Second User' &&
+      guestAdminComment.userEmail === 'merge@example.com' &&
+      guestAdminComment.productId === 1 && !!guestAdminComment.productName &&
+      guestAdminComment.reports[0].reporterName === 'E2E User' &&
+      guestAdminComment.reports[0].reporterEmail === 'e2e@example.com' &&
+      guestAdminComment.reports[0].reason === 'spam' &&
+      guestAdminComment.reports[0].details === '' &&
+      userAdminComment && userAdminComment.reports[0].reason === 'other' &&
+      userAdminComment.reports[0].details === 'Mentions another shop.',
+      JSON.stringify(guestAdminComment));
+    r = await admin.fetch('/api/admin/comments?filter=all&lang=ar');
+    const arAdminComment = r.data.comments.find((c) => c.id === guestCommentId);
+    check('admin comments localize the product name',
+      r.status === 200 && arAdminComment &&
+      arAdminComment.productName === arAdminComment.productNameAr &&
+      /[\u0600-\u06FF]/.test(arAdminComment.productName), JSON.stringify(arAdminComment));
+    r = await admin.fetch('/api/admin/comments?filter=removed');
+    check('admin removed filter starts empty', r.status === 200 && r.data.total === 0 && r.data.comments.length === 0);
+    r = await admin.fetch(`/api/admin/comments/${guestCommentId}/dismiss-reports`, { method: 'POST', body: {} });
+    check('admin dismisses open reports', r.status === 200 && r.data.ok === true && r.data.dismissed === 1, JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/comments/${guestCommentId}/dismiss-reports`, { method: 'POST', body: {} });
+    check('dismissing with no open reports is a no-op', r.status === 200 && r.data.dismissed === 0, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/comments?filter=reported');
+    check('dismissed comment leaves the reported filter',
+      r.data.total === 1 && r.data.comments.length === 1 && r.data.comments[0].id === userCommentId &&
+      r.data.counts.reported === 1 && r.data.counts.all === 2, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/comments?filter=all');
+    const guestAfterDismiss = r.data.comments.find((c) => c.id === guestCommentId);
+    check('resolved report history remains visible to admins',
+      guestAfterDismiss && guestAfterDismiss.reportCount === 0 &&
+      guestAfterDismiss.reports.length === 1 && guestAfterDismiss.reports[0].status === 'resolved' &&
+      typeof guestAfterDismiss.reports[0].resolvedAt === 'string', JSON.stringify(guestAfterDismiss));
+    r = await admin.fetch('/api/admin/comments/9999/dismiss-reports', { method: 'POST', body: {} });
+    check('dismissing reports for a missing comment is 404', r.status === 404);
+    r = await admin.fetch(`/api/admin/comments/${userCommentId}`, { method: 'DELETE' });
+    check('admin removes a reported comment', r.status === 200 && r.data.ok === true, JSON.stringify(r.data));
+    r = await cAnon.fetch('/api/products/1/comments');
+    check('removed comment is hidden from the public list',
+      r.data.total === 1 && r.data.comments.length === 1 && r.data.comments[0].id === guestCommentId, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/comments?filter=removed');
+    check('removed filter shows the removed comment with its resolver and resolved reports',
+      r.data.total === 1 && r.data.comments.length === 1 && r.data.comments[0].id === userCommentId &&
+      typeof r.data.comments[0].deletedAt === 'string' &&
+      !!r.data.comments[0].deletedByName &&
+      r.data.comments[0].reports.length === 1 && r.data.comments[0].reports[0].status === 'resolved' &&
+      r.data.counts.removed === 1 && r.data.counts.all === 2, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/comments/9999', { method: 'DELETE' });
+    check('removing a missing admin comment is 404', r.status === 404);
+    r = await user.fetch(`/api/comments/${userCommentId}`, { method: 'PUT', body: { text: 'Edit removed comment' } });
+    check('removed comments cannot be edited', r.status === 404);
+    r = await user.fetch(`/api/comments/${userCommentId}`, { method: 'DELETE' });
+    check('removed comments cannot be deleted again', r.status === 404);
+    r = await guest.fetch(`/api/comments/${userCommentId}/report`, { method: 'POST', body: { reason: 'spam' } });
+    check('removed comments cannot be reported', r.status === 404);
+    r = await user.fetch('/api/products/1/comments');
+    check('author whose comment was removed loses myComment and may post again',
+      r.data.signedIn === true && r.data.myComment === null, JSON.stringify(r.data));
+    r = await user.fetch('/api/products/1/comments', { method: 'POST', body: { text: 'Replacement comment.' } });
+    check('customer can post a new comment after moderation removal',
+      r.status === 201 && r.data.comment && r.data.comment.text === 'Replacement comment.', JSON.stringify(r.data));
+    const newUserCommentId = r.data.comment.id;
+    r = await user.fetch(`/api/comments/${newUserCommentId}`, { method: 'DELETE' });
+    check('author deletes own comment', r.status === 200 && r.data.ok === true, JSON.stringify(r.data));
+    r = await cAnon.fetch('/api/products/1/comments');
+    check('author-deleted comment is hidden publicly',
+      r.data.total === 1 && r.data.comments.length === 1 && r.data.comments[0].id === guestCommentId, JSON.stringify(r.data));
+    r = await user.fetch('/api/comments/9999', { method: 'DELETE' });
+    check('deleting a missing own comment is 404', r.status === 404);
+    r = await admin.fetch('/api/admin/comments?filter=bogus');
+    check('unknown admin comment filter falls back to all',
+      r.status === 200 && r.data.filter === 'all' && r.data.total === 3, JSON.stringify(r.data));
 
     // admin upload validation
     const fdGood = new FormData();

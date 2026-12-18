@@ -54,12 +54,12 @@ Common status codes:
 | Status | Meaning |
 |---|---|
 | `200` | Success |
-| `201` | Created resource (`POST /api/orders`, `POST /api/admin/products`) |
+| `201` | Created resource (`POST /api/orders`, `POST /api/admin/products`, `POST /api/products/:id/comments`, `POST /api/comments/:id/report`) |
 | `400` | Validation error, invalid JSON, bad upload, empty cart |
 | `401` | Login or admin login required |
 | `403` | Non-admin accessing admin route, or invalid order token |
 | `404` | Resource not found |
-| `409` | Duplicate email, WhatsApp gate, or stock conflict |
+| `409` | Duplicate email, duplicate comment/report, WhatsApp gate, or stock conflict |
 | `429` | Auth rate limit exceeded; `Retry-After` header is set |
 | `500` | `{ "error": "Server error" }` |
 
@@ -113,6 +113,31 @@ Common status codes:
 - `images` is the ordered array of product photo paths (at least one entry; legacy single-image products return `[image]`).
 - `favorite` is `true` only when the signed-in customer has favorited the product.
 - Product sizes are currently fixed globally to `XS, S, M, L, XL`.
+
+### Comment
+
+```json
+{
+  "id": 4,
+  "text": "Lovely fabric and fast delivery.",
+  "userName": "Sara A.",
+  "createdAt": "2026-12-18 15:05:00",
+  "updatedAt": null,
+  "verifiedPurchase": true,
+  "size": "M",
+  "mine": false,
+  "reportedByMe": false
+}
+```
+
+- `text` is plain text, 2–1000 characters after trimming.
+- `userName` is a masked public display name derived from the account name (first name plus last initial).
+- `verifiedPurchase` is `true` and `size` is set when the author has a non-cancelled order containing the product; otherwise `verifiedPurchase` is `false` and `size` is `null`.
+- `mine` is `true` only when the signed-in viewer is the author.
+- `reportedByMe` is `true` when the signed-in viewer has reported the comment.
+- `updatedAt` is `null` until the author edits the comment.
+- Comments are soft-deleted; removed comments are hidden from public responses.
+- There are no star ratings or rating summaries.
 
 ### Cart
 
@@ -247,6 +272,82 @@ Response:
   "related": [Product, Product, Product, Product]
 }
 ```
+
+### Product comments
+
+`GET /api/products/:id/comments`
+
+Public. Query parameters: `page` (default `1`), `perPage` (default `5`, clamped to `1–20`). Deleted comments are never included. Missing/non-numeric product IDs return `404 { "error": "Product not found" }`.
+
+Response:
+
+```json
+{
+  "comments": [Comment],
+  "total": 2,
+  "page": 1,
+  "perPage": 5,
+  "pages": 1,
+  "signedIn": true,
+  "myComment": {
+    "id": 4,
+    "text": "Lovely fabric and fast delivery.",
+    "createdAt": "2026-12-18 15:05:00",
+    "updatedAt": null
+  }
+}
+```
+
+- Comments are newest first (`created_at DESC, id DESC`).
+- `signedIn` is `true` when the request has a session.
+- `myComment` is the signed-in author's active comment on this product, or `null`.
+
+`POST /api/products/:id/comments`
+
+Requires login (`401` signed out). Body:
+
+```json
+{ "text": "Lovely fabric and fast delivery." }
+```
+
+- `text` is trimmed and must be 2–1000 characters (`400` otherwise).
+- Missing/non-numeric product: `404 { "error": "Product not found" }`.
+- One active comment per customer per product: a duplicate returns `409` with `code: "COMMENT_EXISTS"`.
+- A customer may post a new comment after deleting their own comment or after an admin removes it.
+- Success (`201`): `{ "comment": Comment }`.
+
+`PUT /api/comments/:id`
+
+Requires login and ownership of the active comment.
+
+- Body: `{ "text": "..." }` with the same validation as create.
+- Missing/deleted/non-numeric comment: `404 { "error": "Comment not found" }`.
+- Another customer's comment: `403 { "error": "You can only edit your own comment" }`.
+- Updates `text`, sets `updatedAt`, and returns `{ "comment": Comment }`.
+
+`DELETE /api/comments/:id`
+
+Requires login and ownership of the active comment.
+
+- Soft-deletes the comment (`deleted_at`, `deleted_by`) and resolves any open reports on it.
+- Missing/deleted/non-numeric comment: `404`.
+- Another customer's comment: `403`.
+- Success (`200`): `{ "ok": true }`.
+
+`POST /api/comments/:id/report`
+
+Requires login (`401` signed out). Body:
+
+```json
+{ "reason": "spam", "details": "" }
+```
+
+- `reason` must be one of `spam`, `offensive`, `misleading`, `other` (`400` otherwise).
+- `details` is trimmed, optional, max 300 characters. Required when `reason` is `"other"` (`400 { "error": "Please describe the issue" }`).
+- Missing/deleted/non-numeric comment: `404`.
+- Reporting your own comment: `400`.
+- A customer can report a comment only once: duplicate returns `409` with `code: "ALREADY_REPORTED"`.
+- Success (`201`): `{ "ok": true, "reported": true }`.
 
 ### Categories
 
@@ -690,6 +791,80 @@ Success (`201`): `{ "product": Product }` (product fields returned in English).
 - Success (`200`): `{ "ok": true }`.
 - Deleting a product removes favorites and cart lines referencing it via foreign keys. Existing order item snapshots are preserved; their `product_id` may point to a product that no longer exists, and later stock changes ignore missing products.
 
+### Comments
+
+#### `GET /api/admin/comments`
+
+Query parameters:
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `filter` | `all` | `all`, `reported` (active comments with open reports), or `removed` (soft-deleted comments). Unknown values fall back to `all`. |
+| `page` | `1` | Minimum `1` |
+| `perPage` | `20` | Clamped to `1–50` |
+| `lang` | `en` | `ar` localizes `productName` (also accepts `X-Lang: ar`) |
+
+Response:
+
+```json
+{
+  "comments": [
+    {
+      "id": 4,
+      "productId": 1,
+      "productName": "Silver Mist Pleated Abaya",
+      "productNameEn": "Silver Mist Pleated Abaya",
+      "productNameAr": "عباية الضباب الفضي المكسّرة",
+      "userName": "Sara A.",
+      "userEmail": "sara@example.com",
+      "text": "Great quality abaya, highly recommend.",
+      "createdAt": "2026-12-18 15:05:00",
+      "updatedAt": null,
+      "deletedAt": null,
+      "deletedByName": null,
+      "reportCount": 1,
+      "reports": [
+        {
+          "id": 1,
+          "reporterName": "Noor M.",
+          "reporterEmail": "noor@example.com",
+          "reason": "spam",
+          "details": "",
+          "status": "open",
+          "createdAt": "2026-12-18 15:06:00",
+          "resolvedAt": null
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "perPage": 20,
+  "pages": 1,
+  "filter": "reported",
+  "counts": { "all": 2, "reported": 1, "removed": 0 }
+}
+```
+
+- `counts.all` includes active and removed comments; `counts.reported` counts active comments with open reports; `counts.removed` counts soft-deleted comments.
+- Comments are newest first. `reports` includes both open and resolved reports (newest first), with reporter name/email, reason key, submitted details, status (`open`/`resolved`), and timestamps.
+- `reportCount` is the number of open reports on the comment.
+- `userName`/`userEmail` identify the comment author for moderation.
+
+#### `DELETE /api/admin/comments/:id`
+
+- Soft-deletes the comment (records `deleted_at` and the admin as `deleted_by`; repeated calls keep the original deletion metadata) and resolves all open reports on it.
+- Missing/non-numeric comment: `404 { "error": "Comment not found" }`.
+- Success (`200`): `{ "ok": true }`.
+- Removed comments are hidden from public `/api/products/:id/comments` responses and cannot be edited, deleted, or reported by customers.
+
+#### `POST /api/admin/comments/:id/dismiss-reports`
+
+Marks all open reports on the comment as `resolved` without removing the comment.
+
+- Missing/non-numeric comment: `404 { "error": "Comment not found" }`.
+- Success (`200`): `{ "ok": true, "dismissed": <number of resolved reports> }`. Calling it again with no open reports returns `dismissed: 0`.
+
 ### Orders
 
 #### `GET /api/admin/orders`
@@ -827,5 +1002,6 @@ If the backend is rebuilt, preserving these details avoids breaking the current 
 7. **WhatsApp output:** generate the handoff message in Arabic regardless of customer language; include Arabic governorate labels and `ر.ي.` currency.
 8. **Uploads:** enforce the `image` field name, 5 MB limit, MIME allowlist, and magic-byte verification.
 9. **Auth limiter:** keep a per-IP/path limit on register/login and `Retry-After` on `429`.
-10. **Error shape:** return `{ "error": "..." }` and retain stable `code` values such as `WHATSAPP_NOT_SENT`.
+10. **Error shape:** return `{ "error": "..." }` and retain stable `code` values such as `WHATSAPP_NOT_SENT`, `COMMENT_EXISTS`, and `ALREADY_REPORTED`.
 11. **Static path safety:** only serve `css/`, `js/`, and `images/`; never expose `data/`, `server.js`, or database files.
+12. **Comments and reports:** enforce sign-in for commenting/reporting, one active comment per customer per product (soft delete frees the slot), owner-only edit/delete, masked public author names, dynamic verified-purchase/size badges from non-cancelled orders, one report per customer per comment, hard admin removal resolving open reports, and report dismissal that preserves report history. Comment payloads must never include star ratings.

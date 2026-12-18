@@ -1,7 +1,8 @@
 # Abaya Store
 
 A bilingual (English / Arabic with RTL) abaya shop with a cash-on-delivery
-checkout, WhatsApp order handoff, customer accounts and a built-in admin panel.
+checkout, WhatsApp order handoff, customer accounts, product comments with
+customer reports, and a built-in admin panel.
 
 The storefront is plain HTML/CSS/JavaScript. The backend is Node.js + Express
 with a single SQLite database, so there is no build step and no separate
@@ -115,7 +116,7 @@ configured, email/password sign-in remains the only option.
 |---|---|
 | `index.html` | Home: hero, categories, featured and latest products, offer, testimonials |
 | `product.html` | Full catalogue with search, category filter, sorting and pagination |
-| `product-details.html?id=1` | Product details, size and quantity, add to cart, related items |
+| `product-details.html?id=1` | Product details, size and quantity, add to cart, customer comments, related items |
 | `cart.html` | Cart with quantity controls and subtotal |
 | `checkout.html` | Cash-on-delivery form (name, phone, governorate, city, address, notes) |
 | `confirmation.html` | Order confirmation and the WhatsApp order button |
@@ -158,6 +159,19 @@ signing in they return to the page they were on and the intended product is
 saved automatically, with the heart filled. Favorites stay with the account
 across sign-ins, and deleting a product removes it from every customer’s
 favorites.
+
+### Product comments
+
+Signed-in customers can leave one active comment per product, edit or delete
+their own comment, and report another customer's comment. Comments show a
+masked author name (first name and last initial) and a **Verified purchase**
+badge with the purchased size when the author has a non-cancelled order
+containing the product. There are no star ratings. Deleted or admin-removed
+comments disappear from the product page.
+
+Guests can read comments but are prompted to sign in before posting or
+reporting. After a comment is deleted or removed, the customer can post a new
+one on the same product.
 
 ### Language
 
@@ -223,6 +237,20 @@ manually.
 The filter at the top narrows the list by status. Totals exclude delivery,
 which is agreed with the customer separately.
 
+### Comments tab
+
+- Comments are listed newest first with author name/email, a product link,
+  comment text, report count and full report details (reporter name/email,
+  reason, optional details, timestamp).
+- **Reported** (default) shows active comments with open reports. **All** shows
+  every comment, including removed ones. **Removed** shows soft-deleted
+  comments with who removed them and when.
+- **Dismiss reports** resolves the open reports without removing the comment.
+- **Remove comment** asks for confirmation, hides the comment from customers,
+  and resolves its open reports. The author can post again afterwards.
+- Resolved report history stays visible so moderators can see what was
+  reported.
+
 ### Homepage Offer tab
 
 Controls the highlighted offer section on the home page (`index.html`).
@@ -275,6 +303,7 @@ Changes are saved in the database and appear on the storefront immediately.
   flags.
 - Review the homepage offer in **Admin → Homepage Offer**, especially if a
   linked product is changing.
+- Review reported comments in **Admin → Comments** and dismiss or remove them.
 - Check that the WhatsApp number in **Admin → Settings** is still correct.
 - Confirm that backups are running (see below).
 - Run `npm test` if you changed code.
@@ -361,10 +390,11 @@ This deletes all orders, users and settings. Back up first.
 does **not** update an existing shop — use the admin panel for live changes.
 It is the reference for a fresh install or a reset.
 
-On startup, `db.js` also creates the `favorites` table if it is missing,
-removes legacy `rating` / `reviews` columns from existing product tables, and
-seeds missing homepage offer settings with the Goldina Hairpin defaults without
-overwriting existing values.
+On startup, `db.js` also creates the `favorites`, `product_comments` and
+`comment_reports` tables if they are missing, removes legacy `rating` /
+`reviews` columns from existing product tables, and seeds missing homepage
+offer settings with the Goldina Hairpin defaults without overwriting existing
+values.
 
 ---
 
@@ -375,11 +405,11 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 210 checks covering the catalogue, auth, favorites, OAuth
+database, runs 269 checks covering the catalogue, auth, favorites, OAuth
 provider configuration, cart, checkout, order stock handling, WhatsApp
-confirmation gate, admin CRUD, multi-photo uploads, homepage offer, settings
-and i18n symmetry, then removes the temporary database. It does not touch your
-production database.
+confirmation gate, product comments and report moderation, admin CRUD,
+multi-photo uploads, homepage offer, settings and i18n symmetry, then removes
+the temporary database. It does not touch your production database.
 
 Useful health check for monitoring:
 
@@ -401,6 +431,7 @@ curl http://127.0.0.1:3000/api/health
 | Product catalogue | admin panel (or `data/products.json` for a fresh install) |
 | Shop name / WhatsApp / contact email | admin panel → Settings |
 | Homepage offer | admin panel → Homepage Offer |
+| Customer comments | product page / admin panel → Comments |
 | Logo and static images | `images/` |
 
 The test suite checks that every key in the English dictionary also exists in
@@ -534,7 +565,7 @@ data/products.json      Seed catalogue (bilingual, 8 products)
 data/shop.db            Live SQLite database (gitignored, created on first run)
 index.html              Home
 product.html            Catalogue with search / filter / sort / pagination
-product-details.html    Single product and related products
+product-details.html    Single product, comments and related products
 cart.html               Cart
 checkout.html           Cash-on-delivery checkout
 confirmation.html       Order confirmation + WhatsApp handoff
@@ -548,13 +579,13 @@ js/i18n.js              EN/AR dictionaries and language toggle
 js/store.js             Shared API, rendering, favorites, cart badge, mobile menu
 js/main.js              Home page
 js/products.js          Catalogue page
-js/product.js           Product detail page
+js/product.js           Product detail page and comments
 js/cart.js              Cart page
 js/checkout.js          Checkout form
 js/confirmation.js      Confirmation page
 js/account.js           Account and order history
 js/favorites.js         Saved favorites page
-js/admin.js             Admin products / orders / homepage offer / settings
+js/admin.js             Admin products / orders / comments / homepage offer / settings
 js/contact.js           Contact page WhatsApp and email links
 test/e2e.js             End-to-end test suite (`npm test`)
 deploy/                 systemd unit, env file, Nginx and Caddy examples

@@ -3,11 +3,13 @@
   var STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
   var WA_LOCKED = ['confirmed', 'shipped', 'delivered'];
   var CATS = ['classic', 'embroidered', 'belted', 'wrap'];
-  var TABS = ['products', 'orders', 'offer', 'settings'];
+  var TABS = ['products', 'orders', 'comments', 'offer', 'settings'];
   var root = null;
   var ready = false;
   var activeTab = 'products';
   var orderFilter = '';
+  var commentFilter = 'reported';
+  var commentPage = 1;
 
   function msg(text, ok) {
     var el = document.getElementById('admin-msg');
@@ -53,12 +55,14 @@
       '<div class="admin-tabs" role="tablist" aria-label="' + Store.esc(I18N.t('admin_title')) + '">' +
         '<button type="button" role="tab" id="admin-tab-products" class="admin-tab" data-tab="products" aria-controls="tab-products">' + I18N.t('admin_products') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-orders" class="admin-tab" data-tab="orders" aria-controls="tab-orders">' + I18N.t('admin_orders') + '</button>' +
+        '<button type="button" role="tab" id="admin-tab-comments" class="admin-tab" data-tab="comments" aria-controls="tab-comments">' + I18N.t('admin_comments') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-offer" class="admin-tab" data-tab="offer" aria-controls="tab-offer">' + I18N.t('admin_offer') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-settings" class="admin-tab" data-tab="settings" aria-controls="tab-settings">' + I18N.t('admin_settings') + '</button>' +
       '</div>' +
       '<div class="admin-panels">' +
         '<section id="tab-products" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-products"></section>' +
         '<section id="tab-orders" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-orders" hidden></section>' +
+        '<section id="tab-comments" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-comments" hidden></section>' +
         '<section id="tab-offer" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-offer" hidden></section>' +
         '<section id="tab-settings" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-settings" hidden></section>' +
       '</div>';
@@ -76,6 +80,7 @@
     setActiveTab(activeTab);
     loadProducts();
     loadOrders();
+    loadComments();
     loadOffer();
     loadSettings();
   }
@@ -440,6 +445,138 @@
         });
       });
     }).catch(function (e) { if (box) box.innerHTML = '<p class="form-error">' + Store.esc(e.message) + '</p>'; });
+  }
+
+  // ---- comments ----
+  function commentReasonLabel(reason) {
+    var keys = ['spam', 'offensive', 'misleading', 'other'];
+    return keys.indexOf(reason) >= 0 ? I18N.t('report_reason_' + reason) : reason;
+  }
+
+  function loadComments() {
+    var box = document.getElementById('tab-comments');
+    if (!box) return;
+    var url = '/api/admin/comments?filter=' + encodeURIComponent(commentFilter) +
+      '&page=' + commentPage + '&lang=' + I18N.getLang();
+    Store.api(url).then(function (data) {
+      var filterOpts = [
+        ['reported', 'admin_comments_filter_reported'],
+        ['all', 'admin_comments_filter_all'],
+        ['removed', 'admin_comments_filter_removed'],
+      ].map(function (f) {
+        return '<option value="' + f[0] + '"' + (commentFilter === f[0] ? ' selected' : '') + '>' +
+          I18N.t(f[1]) + ' (' + (data.counts[f[0]] || 0) + ')</option>';
+      }).join('');
+      var cards;
+      if (!data.comments.length) {
+        cards = '<div class="empty-state"><p>' + I18N.t('admin_comments_empty') + '</p></div>';
+      } else {
+        cards = '<div class="admin-comment-list">' + data.comments.map(function (c) {
+          var badges = '';
+          if (c.deletedAt) {
+            badges += '<span class="admin-comment-badge admin-comment-badge--removed">' + I18N.t('admin_comment_removed') + '</span>';
+          }
+          if (c.reportCount > 0) {
+            badges += '<span class="admin-comment-badge admin-comment-badge--reported">' +
+              Store.esc(I18N.t('admin_comment_open_reports', { n: c.reportCount })) + '</span>';
+          }
+          var reports = c.reports && c.reports.length
+            ? '<div class="admin-comment-reports">' +
+                '<h4>' + Store.esc(I18N.t('admin_comment_reports_title', { n: c.reports.length })) + '</h4>' +
+                '<ul>' + c.reports.map(function (r) {
+                  return '<li class="admin-report' + (r.status === 'resolved' ? ' is-resolved' : '') + '">' +
+                    '<div class="admin-report-meta">' +
+                      '<span>' + Store.esc(I18N.t('admin_comment_reported_by', { name: r.reporterName, email: r.reporterEmail })) + '</span>' +
+                      '<span class="admin-report-reason">' + Store.esc(commentReasonLabel(r.reason)) + '</span>' +
+                      (r.status === 'resolved' ? '<span class="admin-report-status">' + I18N.t('admin_comment_report_resolved') + '</span>' : '') +
+                      '<time>' + Store.esc(fmtDate(r.createdAt)) + '</time>' +
+                    '</div>' +
+                    (r.details ? '<p class="admin-report-details">' + Store.esc(r.details) + '</p>' : '') +
+                  '</li>';
+                }).join('') + '</ul>' +
+              '</div>'
+            : '';
+          var actions = '';
+          if (!c.deletedAt) {
+            if (c.reportCount > 0) {
+              actions += '<button type="button" class="btn btn-small btn-secondary admin-comment-dismiss" data-id="' + c.id + '">' +
+                I18N.t('admin_comment_dismiss') + '</button>';
+            }
+            actions += '<button type="button" class="btn btn-small btn-danger admin-comment-remove" data-id="' + c.id + '">' +
+              I18N.t('admin_comment_remove') + '</button>';
+          }
+          var removedMeta = c.deletedAt
+            ? '<p class="admin-comment-removed-meta">' +
+                Store.esc(I18N.t('admin_comment_removed_by', { name: c.deletedByName || I18N.t('admin_unknown_user') })) +
+                ' · ' + Store.esc(fmtDate(c.deletedAt)) + '</p>'
+            : '';
+          return '<article class="admin-comment">' +
+            '<div class="admin-comment-head">' +
+              '<div class="admin-comment-who">' +
+                '<strong>' + Store.esc(c.userName) + '</strong>' +
+                '<span class="admin-comment-email">' + Store.esc(c.userEmail) + '</span>' +
+              '</div>' +
+              '<div class="admin-comment-badges">' + badges + '</div>' +
+            '</div>' +
+            '<p class="admin-comment-meta">' +
+              '<a href="product-details.html?id=' + encodeURIComponent(c.productId) + '" target="_blank" rel="noopener">' + Store.esc(c.productName) + '</a>' +
+              ' · <time>' + Store.esc(fmtDate(c.createdAt)) + '</time>' +
+            '</p>' +
+            '<p class="admin-comment-text">' + Store.esc(c.text) + '</p>' +
+            removedMeta + reports +
+            (actions ? '<div class="admin-comment-actions">' + actions + '</div>' : '') +
+          '</article>';
+        }).join('') + '</div>';
+      }
+      var pagination = '';
+      if (data.pages > 1) {
+        pagination = '<nav class="admin-pagination" aria-label="' + Store.esc(I18N.t('pagination_label')) + '">' +
+          '<button type="button" class="btn btn-small btn-secondary admin-comment-prev"' + (data.page <= 1 ? ' disabled' : '') + '>' + I18N.t('prev_page') + '</button>' +
+          '<span>' + Store.esc(I18N.t('page_n', { n: data.page })) + ' / ' + data.pages + '</span>' +
+          '<button type="button" class="btn btn-small btn-secondary admin-comment-next"' + (data.page >= data.pages ? ' disabled' : '') + '>' + I18N.t('next_page') + '</button>' +
+        '</nav>';
+      }
+      box.innerHTML = panelHead('admin_comments', 'admin_comments_desc',
+        '<div class="admin-panel-actions">' +
+          '<span class="admin-count">' + Store.esc(I18N.t('admin_comments_count', { n: data.total })) + '</span>' +
+          '<label class="admin-filter" for="comment-filter">' + I18N.t('admin_comments_filter_label') +
+            '<select id="comment-filter">' + filterOpts + '</select>' +
+          '</label>' +
+        '</div>') + cards + pagination;
+      var filterSel = document.getElementById('comment-filter');
+      if (filterSel) filterSel.addEventListener('change', function () {
+        commentFilter = filterSel.value;
+        commentPage = 1;
+        loadComments();
+      });
+      box.querySelectorAll('.admin-comment-remove').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (!confirm(I18N.t('admin_comment_confirm_remove'))) return;
+          btn.disabled = true;
+          Store.api('/api/admin/comments/' + btn.getAttribute('data-id'), { method: 'DELETE' })
+            .then(function () { commentPage = 1; msg(I18N.t('admin_deleted'), true); loadComments(); })
+            .catch(function (e) { btn.disabled = false; msg(e.message); });
+        });
+      });
+      box.querySelectorAll('.admin-comment-dismiss').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          Store.api('/api/admin/comments/' + btn.getAttribute('data-id') + '/dismiss-reports', { method: 'POST', body: {} })
+            .then(function () { commentPage = 1; msg(I18N.t('admin_saved'), true); loadComments(); })
+            .catch(function (e) { btn.disabled = false; msg(e.message); });
+        });
+      });
+      var prev = box.querySelector('.admin-comment-prev');
+      if (prev) prev.addEventListener('click', function () {
+        if (commentPage > 1) { commentPage -= 1; loadComments(); }
+      });
+      var next = box.querySelector('.admin-comment-next');
+      if (next) next.addEventListener('click', function () {
+        if (commentPage < data.pages) { commentPage += 1; loadComments(); }
+      });
+    }).catch(function (e) {
+      box.innerHTML = '<p class="form-error">' + Store.esc(e.message) + '</p>';
+    });
   }
 
   // ---- homepage offer ----
