@@ -1,0 +1,8 @@
+# Copy to /etc/caddy/Caddyfile and replace your-shop.example with your domain.
+# Caddy obtains and renews HTTPS certificates automatically and sets
+# X-Forwarded-For / X-Forwarded-Proto for the Node app.
+
+your-shop.example {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3000
+}

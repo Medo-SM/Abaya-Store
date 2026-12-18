@@ -13,8 +13,7 @@ const OAUTH_PORT = 3200;
 const OAUTH_BASE = `http://127.0.0.1:${OAUTH_PORT}`;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'abaya-test-'));
 const dbPath = path.join(tmpDir, 'test.db');
-const uploadDir = path.join(__dirname, '..', 'images', 'uploads');
-const createdUploads = [];
+const uploadDir = path.join(tmpDir, 'uploads');
 
 let passed = 0;
 function check(name, cond, extra) {
@@ -113,7 +112,7 @@ async function testI18n() {
 (async () => {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), HOST: '127.0.0.1', ADMIN_PASSWORD: 'testadmin123' },
+    env: { ...process.env, DB_PATH: dbPath, UPLOAD_DIR: uploadDir, TRUST_PROXY: '1', PORT: String(PORT), HOST: '127.0.0.1', ADMIN_PASSWORD: 'testadmin123' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let oauthChild = null;
@@ -208,6 +207,13 @@ async function testI18n() {
     check('stylesheet styles WhatsApp confirmation and admin lock states',
       cssText.includes('.confirmation-wa-status') && cssText.includes('.admin-order-wa') &&
       cssText.includes('.admin-wa-hint'));
+    const contactHtml = pagesHtml['/contact.html'];
+    const contactJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'contact.js'), 'utf8');
+    check('contact page email link is populated from settings',
+      contactHtml.includes('id="contact-email-link"') && contactJs.includes('contact_email') &&
+      contactJs.includes('mailto:'));
+    check('admin settings form includes a contact email field',
+      adminJs.includes('name="contact_email"') && adminJs.includes('contact_email_label'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -510,7 +516,8 @@ async function testI18n() {
     r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdGood });
     check('admin uploads a valid PNG', r.status === 200 && /^images\/uploads\/.+\.png$/.test(r.data.image || ''), JSON.stringify(r.data));
     const uploadedImage = r.data.image;
-    if (uploadedImage) createdUploads.push(path.join(__dirname, '..', uploadedImage));
+    check('uploaded file is stored in the configured UPLOAD_DIR',
+      !!uploadedImage && fs.existsSync(path.join(uploadDir, path.basename(uploadedImage))));
     const imgRes = await fetch(BASE + '/' + uploadedImage);
     check('uploaded image is served with image/png', imgRes.status === 200 && (imgRes.headers.get('content-type') || '').startsWith('image/png'));
     const fdSvg = new FormData();
@@ -532,10 +539,18 @@ async function testI18n() {
     // settings
     r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '123' } });
     check('invalid WhatsApp number rejected', r.status === 400);
-    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '967770111222', shop_name: 'Abaya Store' } });
-    check('admin sets WhatsApp number', r.data.whatsapp_number === '967770111222');
+    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { contact_email: 'not-an-email' } });
+    check('invalid contact email rejected', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '123', contact_email: 'valid@example.com' } });
+    check('invalid WhatsApp number does not partially update contact email', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/settings', { method: 'PUT', body: { whatsapp_number: '967770111222', contact_email: 'owner@example.com', shop_name: 'Abaya Store' } });
+    check('admin sets WhatsApp number and contact email',
+      r.status === 200 && r.data.whatsapp_number === '967770111222' && r.data.contact_email === 'owner@example.com', JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/settings');
+    check('admin settings include contact email', r.status === 200 && r.data.contact_email === 'owner@example.com', JSON.stringify(r.data));
     r = await guest.fetch('/api/settings');
     check('public settings reflect new number, no longer placeholder', r.data.whatsapp_number === '967770111222' && r.data.whatsapp_placeholder === false, JSON.stringify(r.data));
+    check('public settings expose the configured contact email', r.data.contact_email === 'owner@example.com', JSON.stringify(r.data));
 
     // homepage offer (admin-managed)
     r = await guest.fetch('/api/offer?lang=en');
@@ -645,6 +660,12 @@ async function testI18n() {
     check('repeated failed logins are rate limited (429)', saw429);
     r = await guest.fetch('/api/products?perPage=1');
     check('public API still works after auth rate limit', r.status === 200);
+    r = await rl.fetch('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'nobody@example.com', password: 'wrong' },
+      headers: { 'X-Forwarded-For': '203.0.113.50' },
+    });
+    check('trust proxy rate-limits forwarded client IPs separately', r.status === 401, `got ${r.status}`);
 
     // --- configured social sign-in (OAuth start redirects + state guard) ---
     oauthChild = spawn(process.execPath, ['server.js'], {
@@ -710,6 +731,5 @@ async function testI18n() {
     child.kill('SIGTERM');
     if (oauthChild) oauthChild.kill('SIGTERM');
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    createdUploads.forEach((f) => { try { fs.rmSync(f, { force: true }); } catch (e) {} });
   }
 })();

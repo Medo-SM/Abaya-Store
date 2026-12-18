@@ -1,0 +1,33 @@
+# Install to /etc/systemd/system/abaya-store.service.
+# Put the app in /opt/abaya-store, create an "abaya" user/group, and check the
+# node path (ExecStart) matches your installation (e.g. `which node`).
+[Unit]
+Description=Abaya Store
+After=network.target
+
+[Service]
+Type=simple
+User=abaya
+Group=abaya
+WorkingDirectory=/opt/abaya-store
+EnvironmentFile=/etc/abaya-store.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+# Persistent state: DB_PATH and UPLOAD_DIR should live under /var/lib/abaya-store.
+StateDirectory=abaya-store
+StateDirectoryMode=0750
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

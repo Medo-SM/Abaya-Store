@@ -12,7 +12,13 @@ const app = express();
 const ROOT = __dirname;
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
+const TRUST_PROXY = String(process.env.TRUST_PROXY || '').trim();
 const COOKIE_SECURE = process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
+const DEFAULT_CONTACT_EMAIL = 'admin@abayastore.local';
+const uploadDir = process.env.UPLOAD_DIR
+  ? (path.isAbsolute(process.env.UPLOAD_DIR) ? process.env.UPLOAD_DIR : path.join(ROOT, process.env.UPLOAD_DIR))
+  : path.join(ROOT, 'images', 'uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
 const OAUTH_BASE_URL = (process.env.OAUTH_BASE_URL || '').replace(/\/+$/, '');
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
@@ -24,6 +30,11 @@ const GOOGLE_ENABLED = !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const APPLE_ENABLED = !!(APPLE_CLIENT_ID && APPLE_TEAM_ID && APPLE_KEY_ID && APPLE_PRIVATE_KEY);
 
 app.disable('x-powered-by');
+if (TRUST_PROXY && TRUST_PROXY !== '0') {
+  if (TRUST_PROXY === 'true') app.set('trust proxy', true);
+  else if (/^\d+$/.test(TRUST_PROXY)) app.set('trust proxy', Number(TRUST_PROXY));
+  else app.set('trust proxy', TRUST_PROXY);
+}
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -168,6 +179,7 @@ function cartOwner(req) {
 // Static assets only (never expose data/, server files, or the database)
 app.use('/css', express.static(path.join(ROOT, 'css')));
 app.use('/js', express.static(path.join(ROOT, 'js')));
+app.use('/images/uploads', express.static(uploadDir));
 app.use('/images', express.static(path.join(ROOT, 'images')));
 
 // Pages
@@ -309,6 +321,7 @@ app.get('/api/settings', (req, res) => {
   res.json({
     whatsapp_number: (getSetting('whatsapp_number', '') || '').replace(/\D/g, ''),
     whatsapp_placeholder: ((getSetting('whatsapp_number', '') || '').replace(/\D/g, '') === '967700000000'),
+    contact_email: getSetting('contact_email', DEFAULT_CONTACT_EMAIL),
     shop_name: getSetting('shop_name', 'Abaya Store'),
     currency: 'YER',
   });
@@ -968,8 +981,6 @@ app.post('/api/orders/:id/whatsapp-sent', (req, res) => {
 const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const WHATSAPP_REQUIRED_STATUSES = ['confirmed', 'shipped', 'delivered'];
-const uploadDir = path.join(__dirname, 'images', 'uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
 const IMAGE_TYPES = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -1143,6 +1154,7 @@ app.post('/api/admin/orders/:id/whatsapp-sent', requireAdmin, (req, res) => {
 app.get('/api/admin/settings', requireAdmin, (req, res) => {
   res.json({
     whatsapp_number: getSetting('whatsapp_number', ''),
+    contact_email: getSetting('contact_email', DEFAULT_CONTACT_EMAIL),
     shop_name: getSetting('shop_name', 'Abaya Store'),
   });
 });
@@ -1152,14 +1164,22 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   if (number && (number.length < 9 || number.length > 15)) {
     return res.status(400).json({ error: 'WhatsApp number must be 9-15 digits (country code + number)' });
   }
-  if (number) setSetting('whatsapp_number', number);
+  if (req.body.contact_email !== undefined) {
+    const contactEmail = cleanText(req.body.contact_email, 254);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid contact email' });
+    }
+  }
   if (req.body.shop_name !== undefined) {
     const shopName = cleanText(req.body.shop_name, 80);
     if (!shopName) return res.status(400).json({ error: 'Shop name cannot be empty' });
-    setSetting('shop_name', shopName);
   }
+  if (number) setSetting('whatsapp_number', number);
+  if (req.body.contact_email !== undefined) setSetting('contact_email', cleanText(req.body.contact_email, 254));
+  if (req.body.shop_name !== undefined) setSetting('shop_name', cleanText(req.body.shop_name, 80));
   res.json({
     whatsapp_number: getSetting('whatsapp_number', ''),
+    contact_email: getSetting('contact_email', DEFAULT_CONTACT_EMAIL),
     shop_name: getSetting('shop_name', 'Abaya Store'),
   });
 });

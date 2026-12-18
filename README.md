@@ -9,6 +9,9 @@ database server to maintain.
 
 **Stack:** Node.js 18+, Express, better-sqlite3, bcryptjs, multer
 
+The HTTP JSON API is documented in [API.md](API.md). Step-by-step production
+setup is in [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ---
 
 ## Quick start
@@ -70,7 +73,9 @@ npm start
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
 | `HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` behind a reverse proxy or in a container |
+| `TRUST_PROXY` | unset | Set to `1` behind one reverse proxy so `req.ip` and `req.protocol` use `X-Forwarded-*` headers |
 | `DB_PATH` | `data/shop.db` | SQLite file location (relative paths resolve from the project root) |
+| `UPLOAD_DIR` | `images/uploads` | Directory for admin-uploaded images (relative paths resolve from the project root) |
 | `ADMIN_NAME` | `Store Admin` | Name for the first seeded admin |
 | `ADMIN_EMAIL` | `admin@abayastore.local` | Email for the first seeded admin |
 | `ADMIN_PASSWORD` | `admin123` | Password for the first seeded admin |
@@ -180,7 +185,7 @@ A signed-out visitor is redirected to the account page.
 - `Latest` products appear on the home page’s latest row.
 - Set a **compare-at price** higher than the price to show a sale price.
 - **Image**: paste an existing path such as `images/Products/prod1.jpg`, or
-  upload a file. Uploads are saved to `images/uploads/` and limited to 5 MB,
+  upload a file. Uploads are saved to `UPLOAD_DIR` (default `images/uploads/`) and limited to 5 MB,
   JPG / PNG / GIF / WebP. The server checks the real file contents, not just
   the file extension.
 - Stock `0` shows as out of stock; low stock is highlighted in the table.
@@ -244,11 +249,11 @@ are preserved.
 
 - **WhatsApp number** — digits only, including country code (9–15 digits). This
   is used by the contact page and by the WhatsApp button on order confirmation.
+- **Contact email** — the address shown on the contact page email link and
+  updated by the contact page from `/api/settings`.
 - **Shop name** — shown where the shop name is rendered from settings.
 
-The **contact email** is not managed from the admin panel. It is written in
-`contact.html` (`mailto:admin@abayastore.local`); change it there when the shop
-gets a real address.
+Changes are saved in the database and appear on the storefront immediately.
 
 ---
 
@@ -297,7 +302,7 @@ Everything persistent lives in two places:
 | Path | Contents |
 |---|---|
 | `data/shop.db` | Products, users, sessions, carts, favorites, orders, settings |
-| `images/uploads/` | Product images uploaded through the admin panel |
+| `images/uploads/` (or `UPLOAD_DIR`) | Product images uploaded through the admin panel |
 
 `data/shop.db` uses SQLite WAL mode, so `shop.db-wal` and `shop.db-shm` may also
 exist while the server is running.
@@ -309,7 +314,8 @@ as the WhatsApp sent timestamp so existing orders remain editable.
 
 ### Backup
 
-Safest option — stop the server, then copy the database and uploads:
+Safest option — stop the server, then copy the database and uploads
+(use your `UPLOAD_DIR` path if you changed it from the default `images/uploads/`):
 
 ```bash
 # stop the server first
@@ -366,7 +372,7 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 191 checks covering the catalogue, auth, favorites, OAuth
+database, runs 199 checks covering the catalogue, auth, favorites, OAuth
 provider configuration, cart, checkout, order stock handling, WhatsApp
 confirmation gate, admin CRUD, homepage offer, uploads, settings and i18n
 symmetry, then removes the temporary database. It does not touch your
@@ -390,9 +396,8 @@ curl http://127.0.0.1:3000/api/health
 | English / Arabic text | `js/i18n.js` — keep both dictionaries in sync |
 | Static page content | the relevant `.html` file (`about.html`, `contact.html`, etc.) |
 | Product catalogue | admin panel (or `data/products.json` for a fresh install) |
-| Shop name / WhatsApp | admin panel → Settings |
+| Shop name / WhatsApp / contact email | admin panel → Settings |
 | Homepage offer | admin panel → Homepage Offer |
-| Contact email | `contact.html` (`mailto:` link) |
 | Logo and static images | `images/` |
 
 The test suite checks that every key in the English dictionary also exists in
@@ -407,26 +412,41 @@ The site needs a host that runs Node.js and can keep a persistent disk. Static
 hosting alone will not work because checkout, accounts and admin need the
 backend and database.
 
-1. Install Node.js 18+ and run `npm install --omit=dev`.
-2. Set `HOST=0.0.0.0`, `PORT`, `DB_PATH`, `ADMIN_*`, `WHATSAPP_NUMBER` and
-   `COOKIE_SECURE=1` (or `NODE_ENV=production`) in the service environment.
-   Add `OAUTH_BASE_URL` and the Google/Apple OAuth variables if you enable
-   social sign-in.
+For the complete production setup guide — environment variables, systemd,
+Nginx/Caddy, first-run configuration, backups, upgrades, security, and
+troubleshooting — see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+
+1. Install Node.js 18+ (Node 22 or 24 LTS recommended) and run
+   `npm ci --omit=dev`.
+2. Set `HOST`, `PORT`, `DB_PATH`, `UPLOAD_DIR`, `ADMIN_*`, `WHATSAPP_NUMBER`
+   and `COOKIE_SECURE=1` (or `NODE_ENV=production`) in the service environment.
+   Set `TRUST_PROXY=1` when running behind Nginx/Caddy so rate limiting uses the
+   real client IP and OAuth callback URLs use HTTPS. Add `OAUTH_BASE_URL` and
+   the Google/Apple OAuth variables if you enable social sign-in.
 3. Run `npm start` under a process manager (systemd, pm2, Docker, or your
    host’s Node runner) so it restarts after crashes and reboots.
 4. Put Nginx/Caddy in front for HTTPS and proxy requests to the Node port.
-5. Make `data/` and `images/uploads/` persistent volumes and include them in
-   backups.
-6. Restrict access to the server and keep `.env`, `data/`, and
-   `images/uploads/` out of git (they are already in `.gitignore`).
+5. Keep the database directory (`DB_PATH`) and upload directory (`UPLOAD_DIR`)
+   as persistent volumes and include them in backups.
+6. Restrict access to the server and keep `.env`, `data/`, and uploaded files
+   out of git (they are already in `.gitignore`).
 
-Example systemd environment file:
+Ready-to-adapt examples live in `deploy/`:
+
+- `deploy/abaya-store.service` — systemd unit for `/opt/abaya-store`
+- `deploy/abaya-store.env.example` — `/etc/abaya-store.env` with production settings
+- `deploy/nginx.conf.example` — HTTPS reverse proxy with `X-Forwarded-*` headers
+- `deploy/Caddyfile.example` — minimal automatic-HTTPS Caddy config
+
+Example `/etc/abaya-store.env` for systemd:
 
 ```ini
-# /etc/abaya-store.env
 PORT=3000
 HOST=127.0.0.1
 DB_PATH=/var/lib/abaya-store/shop.db
+UPLOAD_DIR=/var/lib/abaya-store/uploads
+TRUST_PROXY=1
+NODE_ENV=production
 COOKIE_SECURE=1
 ADMIN_EMAIL=owner@example.com
 ADMIN_PASSWORD=change-me-before-first-run
@@ -435,7 +455,9 @@ WHATSAPP_NUMBER=967771234567
 
 Start the server once with that environment so the admin is seeded, then change
 the password as described below. The database path must be writable by the
-service user; the parent directory is created automatically.
+service user; the parent directory is created automatically. Keep uploaded
+files under `UPLOAD_DIR` on the persistent volume too (`images/uploads` by
+default when `UPLOAD_DIR` is unset).
 
 ---
 
@@ -443,10 +465,10 @@ service user; the parent directory is created automatically.
 
 - [ ] Change the seeded admin password before launch.
 - [ ] Set a real WhatsApp number in **Admin → Settings**.
-- [ ] Change the contact email in `contact.html`.
+- [ ] Set a real contact email in **Admin → Settings**.
 - [ ] Serve the site over HTTPS and set `COOKIE_SECURE=1` or
       `NODE_ENV=production`.
-- [ ] Keep `.env`, `data/shop.db` and `images/uploads/` private and backed up.
+- [ ] Keep `.env`, `data/shop.db` and the upload directory (`UPLOAD_DIR`, default `images/uploads/`) private and backed up.
 - [ ] Do not commit real passwords, phone numbers, OAuth secrets/keys or customer data.
 - [ ] Keep Node.js and `npm` dependencies updated; run `npm audit` periodically.
 - [ ] Review the admin account list if you add staff accounts.
@@ -489,7 +511,7 @@ sqlite3 data/shop.db "UPDATE users SET role='admin' WHERE email='staff@example.c
 | `EADDRINUSE` on start | Another process is using the port. Change `PORT` or stop the old process. |
 | Admin login fails | Confirm the email/password, and remember the seeded admin is only created on first run. After 10 failed attempts per 15 minutes, wait and try again. |
 | Products or orders look stale | Hard-reload the page (`Ctrl+Shift+R`). Static files have no cache-busting version. |
-| Uploaded image does not show | Confirm the file is under `images/uploads/`, the product image field starts with `images/`, and the upload was JPG/PNG/GIF/WebP under 5 MB. |
+| Uploaded image does not show | Confirm the file is under `UPLOAD_DIR` (default `images/uploads/`), the product image field starts with `images/`, and the upload was JPG/PNG/GIF/WebP under 5 MB. |
 | WhatsApp button opens the wrong number | Update **Admin → Settings** and save; the contact page fetches the number from the API. |
 | Cannot reopen a cancelled order | There is not enough stock for one of its items. Raise the stock first, then change the status. |
 | Database is locked | Another process is writing to the same `data/shop.db`. Stop duplicate server instances and retry. |
@@ -501,6 +523,8 @@ sqlite3 data/shop.db "UPDATE users SET role='admin' WHERE email='staff@example.c
 ## Project structure
 
 ```
+API.md                  HTTP API reference and backend compatibility notes
+DEPLOYMENT.md           Production deployment guide
 server.js               Express app: pages, JSON API, auth, cart, orders, admin
 db.js                   SQLite schema, seeding, settings helpers
 data/products.json      Seed catalogue (bilingual, 8 products)
@@ -528,10 +552,11 @@ js/confirmation.js      Confirmation page
 js/account.js           Account and order history
 js/favorites.js         Saved favorites page
 js/admin.js             Admin products / orders / homepage offer / settings
-js/contact.js           Contact page WhatsApp link
+js/contact.js           Contact page WhatsApp and email links
 test/e2e.js             End-to-end test suite (`npm test`)
+deploy/                 systemd unit, env file, Nginx and Caddy examples
 images/                 Logos, static photos, category images
-images/uploads/         Admin-uploaded product photos (gitignored)
+images/uploads/         Default admin-uploaded image directory (gitignored)
 ```
 
 ---
@@ -542,7 +567,7 @@ images/uploads/         Admin-uploaded product photos (gitignored)
    password with the script above.
 2. In **Admin → Settings**, replace the placeholder WhatsApp number with the
    shop’s real number.
-3. Change the contact email in `contact.html`.
+3. Set the contact email in **Admin → Settings**.
 4. Review every seeded product: names, Arabic translations, photos, prices,
    stock, and the `Featured` / `Latest` flags.
 5. Place a test order end-to-end (including the WhatsApp message) and then

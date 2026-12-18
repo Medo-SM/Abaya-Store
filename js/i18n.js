@@ -208,6 +208,7 @@
       admin_customer: 'Customer',
       admin_total: 'Total',
       whatsapp_number_label: 'WhatsApp Number (orders go here)',
+      contact_email_label: 'Contact Email',
       shop_name: 'Shop Name',
       save_settings: 'Save Settings',
       // about / contact
@@ -468,6 +469,7 @@
       admin_customer: 'الزبون',
       admin_total: 'الإجمالي',
       whatsapp_number_label: 'رقم واتساب (تصل إليه الطلبات)',
+      contact_email_label: 'البريد الإلكتروني للتواصل',
       shop_name: 'اسم المتجر',
       save_settings: 'حفظ الإعدادات',
       about_eyebrow: 'مشغلنا',

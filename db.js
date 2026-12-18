@@ -137,6 +137,7 @@ function setSetting(key, value) {
 
 // Defaults (WhatsApp number is a placeholder, editable in admin settings)
 setSetting('whatsapp_number', getSetting('whatsapp_number', process.env.WHATSAPP_NUMBER || '967700000000'));
+setSetting('contact_email', getSetting('contact_email', 'admin@abayastore.local'));
 setSetting('shop_name', getSetting('shop_name', 'Abaya Store'));
 
 // Homepage offer defaults. Individual settings let existing databases pick up

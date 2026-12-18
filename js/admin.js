@@ -592,6 +592,7 @@
         panelHead('admin_settings', 'admin_settings_desc') +
         '<form id="settings-form" class="admin-form admin-form-card admin-settings-card">' +
           field('set-whatsapp', 'whatsapp_number_label', '<input id="set-whatsapp" name="whatsapp_number" inputmode="tel" value="' + Store.esc(s.whatsapp_number) + '">') +
+          field('set-contact-email', 'contact_email_label', '<input id="set-contact-email" name="contact_email" type="email" autocomplete="email" required value="' + Store.esc(s.contact_email || '') + '">') +
           field('set-shop', 'shop_name', '<input id="set-shop" name="shop_name" value="' + Store.esc(s.shop_name) + '">') +
           '<div class="admin-form-actions">' +
             '<button type="submit" class="btn">' + I18N.t('save_settings') + '</button>' +

@@ -1,10 +1,15 @@
-// Contact page: point the WhatsApp button at the configured shop number.
+// Contact page: point the WhatsApp and email links at the configured settings.
 document.addEventListener('DOMContentLoaded', function () {
   var link = document.getElementById('wa-link');
-  if (!link || !window.Store) return;
+  var emailLink = document.getElementById('contact-email-link');
+  if ((!link && !emailLink) || !window.Store) return;
   Store.api('/api/settings')
     .then(function (s) {
-      if (s.whatsapp_number) link.href = 'https://wa.me/' + s.whatsapp_number;
+      if (link && s.whatsapp_number) link.href = 'https://wa.me/' + s.whatsapp_number;
+      if (emailLink && s.contact_email) {
+        emailLink.href = 'mailto:' + s.contact_email;
+        emailLink.textContent = s.contact_email;
+      }
     })
     .catch(function () {});
 });
