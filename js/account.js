@@ -3,6 +3,33 @@
   var LoginForm, RegForm, errEl;
   var currentMode = 'login';
   var nextUrl = null;
+  var oauthError = new URLSearchParams(location.search).get('oauth_error');
+
+  function oauthErrorMessage(code) {
+    if (code === 'cancelled') return I18N.t('oauth_error_cancelled');
+    if (code === 'unavailable') return I18N.t('oauth_error_unavailable');
+    if (code === 'state') return I18N.t('oauth_error_state');
+    return I18N.t('oauth_error_failed');
+  }
+
+  function initSocialAuth() {
+    var wrap = document.getElementById('social-auth');
+    var divider = document.getElementById('social-divider');
+    if (!wrap) return;
+    Store.getAuthProviders().then(function (providers) {
+      var google = document.getElementById('social-google');
+      var apple = document.getElementById('social-apple');
+      var any = providers.google || providers.apple;
+      wrap.hidden = !any;
+      divider.hidden = !any;
+      if (!any) return;
+      var next = nextUrl || '/account.html';
+      google.hidden = !providers.google;
+      apple.hidden = !providers.apple;
+      google.href = '/api/auth/oauth/google/start?next=' + encodeURIComponent(next);
+      apple.href = '/api/auth/oauth/apple/start?next=' + encodeURIComponent(next);
+    });
+  }
 
   function readNextUrl() {
     var raw = new URLSearchParams(location.search).get('next');
@@ -147,6 +174,7 @@
     setMode(currentMode);
     handleForm(LoginForm, '/api/auth/login');
     handleForm(RegForm, '/api/auth/register');
+    initSocialAuth();
     document.getElementById('logout-btn').addEventListener('click', function () {
       Store.api('/api/auth/logout', { method: 'POST', body: {} }).then(function () {
         Store.setUser(null);
@@ -155,7 +183,13 @@
         showAuthView();
       });
     });
+    refresh().then(function () {
+      var authView = document.getElementById('auth-view');
+      if (oauthError && authView && !authView.hidden) showError(oauthErrorMessage(oauthError));
+    });
+  });
+  document.addEventListener('langchange', function () {
+    if (errEl && errEl.textContent && oauthError) showError(oauthErrorMessage(oauthError));
     refresh();
   });
-  document.addEventListener('langchange', refresh);
 })();

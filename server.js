@@ -13,6 +13,15 @@ const ROOT = __dirname;
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 const COOKIE_SECURE = process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
+const OAUTH_BASE_URL = (process.env.OAUTH_BASE_URL || '').replace(/\/+$/, '');
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+const APPLE_CLIENT_ID = process.env.APPLE_CLIENT_ID || '';
+const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID || '';
+const APPLE_KEY_ID = process.env.APPLE_KEY_ID || '';
+const APPLE_PRIVATE_KEY = (process.env.APPLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+const GOOGLE_ENABLED = !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
+const APPLE_ENABLED = !!(APPLE_CLIENT_ID && APPLE_TEAM_ID && APPLE_KEY_ID && APPLE_PRIVATE_KEY);
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -53,6 +62,46 @@ function parseCookies(req) {
 function setCookie(res, name, value, maxAgeSec) {
   res.append('Set-Cookie',
     `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${COOKIE_SECURE ? '; Secure' : ''}`);
+}
+function setOAuthCookie(res, name, value, maxAgeSec, sameSite) {
+  const secure = sameSite === 'None' || COOKIE_SECURE;
+  res.append('Set-Cookie',
+    `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=${sameSite || 'Lax'}; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`);
+}
+function clearOAuthCookie(res, name, sameSite) {
+  const secure = sameSite === 'None' || COOKIE_SECURE;
+  res.append('Set-Cookie',
+    `${name}=; Path=/; HttpOnly; SameSite=${sameSite || 'Lax'}; Max-Age=0${secure ? '; Secure' : ''}`);
+}
+function encodeOAuthTx(tx) {
+  return Buffer.from(JSON.stringify(tx)).toString('base64url');
+}
+function decodeOAuthTx(raw) {
+  if (!raw) return null;
+  try {
+    const tx = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    return tx && typeof tx === 'object' ? tx : null;
+  } catch (e) {
+    return null;
+  }
+}
+function oauthRedirectUri(req, provider) {
+  return `${oauthBaseUrl(req)}/api/auth/oauth/${provider}/callback`;
+}
+function oauthBaseUrl(req) {
+  return OAUTH_BASE_URL || `${req.protocol}://${req.get('host')}`;
+}
+function safeNextPath(raw) {
+  if (!raw) return null;
+  const value = String(raw);
+  if (value.length > 500 || /[\u0000-\u001f\\]/.test(value)) return null;
+  try {
+    const url = new URL(value, 'http://localhost');
+    if (url.origin !== 'http://localhost') return null;
+    return url.pathname + url.search + url.hash;
+  } catch (e) {
+    return null;
+  }
 }
 
 // --- small helpers ----------------------------------------------------------
@@ -437,6 +486,216 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user) }));
+
+// --- OAuth sign-in (Google / Apple, enabled through environment config) -----
+app.get('/api/auth/providers', (req, res) => {
+  res.json({ google: GOOGLE_ENABLED, apple: APPLE_ENABLED });
+});
+
+function oauthEnabled(provider) {
+  return provider === 'google' ? GOOGLE_ENABLED : provider === 'apple' ? APPLE_ENABLED : false;
+}
+function oauthErrorRedirect(res, code, next) {
+  const q = new URLSearchParams({ oauth_error: code });
+  if (next) q.set('next', next);
+  return res.redirect(302, '/account.html?' + q.toString());
+}
+
+app.get('/api/auth/oauth/:provider/start', (req, res) => {
+  const provider = String(req.params.provider || '').toLowerCase();
+  const next = safeNextPath(req.query.next) || '';
+  if (!oauthEnabled(provider)) return oauthErrorRedirect(res, 'unavailable', next);
+  const state = crypto.randomBytes(18).toString('hex');
+  const nonce = crypto.randomBytes(18).toString('hex');
+  const verifier = provider === 'google' ? crypto.randomBytes(32).toString('base64url') : '';
+  const tx = { provider, state, nonce, verifier, next, ts: Date.now() };
+  const sameSite = provider === 'apple' ? 'None' : 'Lax';
+  setOAuthCookie(res, 'as_oauth_tx', encodeOAuthTx(tx), 600, sameSite);
+
+  const redirectUri = oauthRedirectUri(req, provider);
+  const url = new URL(provider === 'google'
+    ? 'https://accounts.google.com/o/oauth2/v2/auth'
+    : 'https://appleid.apple.com/auth/authorize');
+  url.searchParams.set('client_id', provider === 'google' ? GOOGLE_CLIENT_ID : APPLE_CLIENT_ID);
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', provider === 'google' ? 'openid email profile' : 'name email');
+  url.searchParams.set('state', state);
+  url.searchParams.set('nonce', nonce);
+  if (provider === 'google') {
+    url.searchParams.set('code_challenge', crypto.createHash('sha256').update(verifier).digest('base64url'));
+    url.searchParams.set('code_challenge_method', 'S256');
+    url.searchParams.set('prompt', 'select_account');
+  } else {
+    url.searchParams.set('response_mode', 'form_post');
+  }
+  res.redirect(302, url.toString());
+});
+
+function fetchWithTimeout(url, options, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms || 10000);
+  return fetch(url, { ...(options || {}), signal: controller.signal })
+    .finally(() => clearTimeout(timer));
+}
+
+async function googleProfileFromCode(code, req, tx) {
+  const body = new URLSearchParams({
+    code,
+    client_id: GOOGLE_CLIENT_ID,
+    client_secret: GOOGLE_CLIENT_SECRET,
+    redirect_uri: oauthRedirectUri(req, 'google'),
+    grant_type: 'authorization_code',
+  });
+  if (tx.verifier) body.set('code_verifier', tx.verifier);
+  const tokenRes = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || !tokenData.access_token) throw new Error('Google token exchange failed');
+  const infoRes = await fetchWithTimeout('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { Authorization: 'Bearer ' + tokenData.access_token },
+  });
+  const info = await infoRes.json().catch(() => ({}));
+  if (!infoRes.ok || !info.sub || !info.email || info.email_verified === false) {
+    throw new Error('Google profile unavailable');
+  }
+  return {
+    subject: String(info.sub),
+    email: String(info.email).toLowerCase(),
+    name: info.name || String(info.email).split('@')[0],
+  };
+}
+
+function appleClientSecret() {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid: APPLE_KEY_ID, typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({
+    iss: APPLE_TEAM_ID,
+    iat: now,
+    exp: now + 300,
+    aud: 'https://appleid.apple.com',
+    sub: APPLE_CLIENT_ID,
+  })).toString('base64url');
+  const signingInput = header + '.' + payload;
+  const signature = crypto.sign('sha256', Buffer.from(signingInput), {
+    key: APPLE_PRIVATE_KEY,
+    dsaEncoding: 'ieee-p1363',
+  });
+  return signingInput + '.' + signature.toString('base64url');
+}
+
+async function verifyAppleIdToken(idToken, expectedNonce) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) throw new Error('Apple token malformed');
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('Apple token algorithm');
+  const keysRes = await fetchWithTimeout('https://appleid.apple.com/auth/keys');
+  const keysData = await keysRes.json().catch(() => ({}));
+  const jwk = (keysData.keys || []).find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error('Apple signing key not found');
+  const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const valid = crypto.verify(
+    'RSA-SHA256',
+    Buffer.from(parts[0] + '.' + parts[1]),
+    publicKey,
+    Buffer.from(parts[2], 'base64url')
+  );
+  if (!valid) throw new Error('Apple token signature invalid');
+  if (payload.iss !== 'https://appleid.apple.com') throw new Error('Apple token issuer');
+  if (payload.aud !== APPLE_CLIENT_ID) throw new Error('Apple token audience');
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) throw new Error('Apple token expired');
+  if (expectedNonce && payload.nonce !== expectedNonce) throw new Error('Apple token nonce mismatch');
+  return payload;
+}
+
+async function appleProfileFromCode(code, req, tx, userJson) {
+  const body = new URLSearchParams({
+    code,
+    client_id: APPLE_CLIENT_ID,
+    client_secret: appleClientSecret(),
+    redirect_uri: oauthRedirectUri(req, 'apple'),
+    grant_type: 'authorization_code',
+  });
+  const tokenRes = await fetchWithTimeout('https://appleid.apple.com/auth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || !tokenData.id_token) throw new Error('Apple token exchange failed');
+  const payload = await verifyAppleIdToken(tokenData.id_token, tx.nonce);
+  if (!payload.sub) throw new Error('Apple subject missing');
+  const email = payload.email ? String(payload.email).toLowerCase() : '';
+  if (payload.email_verified === false || payload.email_verified === 'false') throw new Error('Apple email unverified');
+  let name = '';
+  if (userJson) {
+    try {
+      const u = JSON.parse(String(userJson));
+      if (u && u.name) name = [u.name.firstName, u.name.lastName].filter(Boolean).join(' ');
+    } catch (e) {}
+  }
+  return { subject: String(payload.sub), email, name };
+}
+
+function resolveOAuthUser(provider, profile) {
+  const linked = db.prepare(`
+    SELECT u.* FROM oauth_accounts o JOIN users u ON u.id = o.user_id
+    WHERE o.provider = ? AND o.subject = ?
+  `).get(provider, profile.subject);
+  if (linked) return linked;
+  if (!profile.email) throw new Error('OAuth account has no email');
+  let user = db.prepare('SELECT * FROM users WHERE email = ?').get(profile.email);
+  if (!user) {
+    const name = cleanText(profile.name || profile.email.split('@')[0], 100) || 'Customer';
+    const randomPassword = crypto.randomBytes(32).toString('hex');
+    const info = db.prepare(
+      'INSERT INTO users(name,email,phone,password_hash) VALUES(?,?,?,?)'
+    ).run(name, profile.email, '', bcrypt.hashSync(randomPassword, BCRYPT_ROUNDS));
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  }
+  db.prepare('INSERT OR IGNORE INTO oauth_accounts(provider,subject,user_id) VALUES(?,?,?)')
+    .run(provider, profile.subject, user.id);
+  return user;
+}
+
+async function handleOAuthCallback(req, res) {
+  const provider = String(req.params.provider || '').toLowerCase();
+  const sameSite = provider === 'apple' ? 'None' : 'Lax';
+  const cookies = parseCookies(req);
+  const tx = decodeOAuthTx(cookies.as_oauth_tx);
+  clearOAuthCookie(res, 'as_oauth_tx', sameSite);
+  const next = tx && tx.provider === provider ? safeNextPath(tx.next) : null;
+  const body = req.body || {};
+  if (!oauthEnabled(provider)) return oauthErrorRedirect(res, 'unavailable', next);
+  if (req.query.error || body.error) return oauthErrorRedirect(res, 'cancelled', next);
+  const state = String((req.method === 'POST' ? body.state : req.query.state) || '');
+  const code = String((req.method === 'POST' ? body.code : req.query.code) || '');
+  if (!tx || tx.provider !== provider || !tx.state || state !== tx.state ||
+      !tx.ts || Date.now() - tx.ts > 10 * 60 * 1000) {
+    return oauthErrorRedirect(res, 'state', next);
+  }
+  if (!code) return oauthErrorRedirect(res, 'failed', next);
+  let user;
+  try {
+    const profile = provider === 'google'
+      ? await googleProfileFromCode(code, req, tx)
+      : await appleProfileFromCode(code, req, tx, body.user);
+    user = resolveOAuthUser(provider, profile);
+  } catch (err) {
+    console.error(`OAuth ${provider} sign-in failed:`, err.message);
+    return oauthErrorRedirect(res, 'failed', next);
+  }
+  startSession(req, res, user);
+  mergeGuestCart(req);
+  res.redirect(302, next || '/account.html');
+}
+
+app.get('/api/auth/oauth/:provider/callback', handleOAuthCallback);
+app.post('/api/auth/oauth/:provider/callback', handleOAuthCallback);
 
 // --- favorites (signed-in customers only) ----------------------------------
 function favoriteCount(userId) {

@@ -2,6 +2,7 @@
 window.Store = (function () {
   var authUser = null;
   var authPromise = null;
+  var providersPromise = null;
   var dialogEl = null;
   var dialogProductId = null;
   var dialogReturnFocus = null;
@@ -51,6 +52,30 @@ window.Store = (function () {
     return '<svg class="favorite-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
       '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>' +
       '</svg>';
+  }
+
+  function googleSvg() {
+    return '<svg class="social-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">' +
+      '<path fill="#4285F4" d="M21.35 11.1h-9.18v3.5h5.27c-.23 1.48-1.73 4.35-5.27 4.35-3.17 0-5.76-2.63-5.76-5.87s2.59-5.87 5.76-5.87c1.8 0 3.01.77 3.7 1.43l2.52-2.44C16.72 3.6 14.36 2.5 12.17 2.5 7.03 2.5 2.85 6.67 2.85 11.8s4.18 9.3 9.32 9.3c5.38 0 8.95-3.78 8.95-9.1 0-.61-.07-1.08-.15-1.54z"/>' +
+      '<path fill="#34A853" d="M4.1 7.3l3.05 2.24c.83-1.83 2.53-3.13 4.99-3.13 1.8 0 3.01.77 3.7 1.43l2.52-2.44C16.72 3.6 14.36 2.5 12.17 2.5 8.55 2.5 5.44 4.55 4.1 7.3z"/>' +
+      '<path fill="#FBBC05" d="M12.17 21.1c2.2 0 4.14-.79 5.53-2.15l-2.83-2.3c-.77.52-1.79.87-2.7.87-2.46 0-4.55-1.59-5.29-3.76l-3.1 2.39c1.37 2.89 4.56 4.95 8.39 4.95z"/>' +
+      '<path fill="#EA4335" d="M2.85 11.8c0 .69.09 1.36.25 2l3.1-2.39a5.66 5.66 0 0 1 0-3.87l-3.1-2.39a9.18 9.18 0 0 0-.25 6.65z"/>' +
+      '</svg>';
+  }
+
+  function appleSvg() {
+    return '<svg class="social-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">' +
+      '<path fill="currentColor" d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.75-.78-2.87-.76-1.48.02-2.84.86-3.6 2.18-1.53 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.25 2.75 2.2 1.1-.04 1.52-.71 2.85-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.14.83-1.23 1.17-2.42 1.19-2.48-.03-.01-2.29-.88-2.3-3.5zM14.3 5.98c.6-.73 1.01-1.74.9-2.75-.87.04-1.93.58-2.55 1.31-.56.64-1.05 1.68-.92 2.67.97.08 1.96-.49 2.57-1.23z"/>' +
+      '</svg>';
+  }
+
+  function getAuthProviders() {
+    if (!providersPromise) {
+      providersPromise = api('/api/auth/providers')
+        .then(function (data) { return { google: !!data.google, apple: !!data.apple }; })
+        .catch(function () { return { google: false, apple: false }; });
+    }
+    return providersPromise;
   }
 
   function favoriteButton(p, extraClass, withLabel) {
@@ -237,10 +262,16 @@ window.Store = (function () {
     dialogEl.setAttribute('aria-describedby', 'favorite-dialog-body');
     dialogEl.innerHTML =
       '<div class="favorite-dialog-card">' +
+        '<span class="favorite-dialog-handle" aria-hidden="true"></span>' +
         '<button type="button" class="favorite-dialog-close" data-favorite-dialog-close aria-label="">&times;</button>' +
         '<span class="favorite-dialog-icon" aria-hidden="true">' + heartSvg() + '</span>' +
         '<h2 id="favorite-dialog-title"></h2>' +
         '<p id="favorite-dialog-body"></p>' +
+        '<div class="favorite-dialog-social" hidden>' +
+          '<a class="btn btn-social favorite-dialog-google" href="#" hidden>' + googleSvg() + '<span></span></a>' +
+          '<a class="btn btn-social favorite-dialog-apple" href="#" hidden>' + appleSvg() + '<span></span></a>' +
+        '</div>' +
+        '<p class="social-divider favorite-dialog-divider" hidden><span></span></p>' +
         '<div class="favorite-dialog-actions">' +
           '<a class="btn favorite-dialog-login" href="#"></a>' +
           '<a class="btn btn-secondary favorite-dialog-register" href="#"></a>' +
@@ -260,6 +291,11 @@ window.Store = (function () {
     dialogEl.querySelector('.favorite-dialog-register').addEventListener('click', function () {
       if (dialogProductId) savePendingFavorite(dialogProductId);
     });
+    dialogEl.querySelectorAll('.favorite-dialog-social a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        if (dialogProductId) savePendingFavorite(dialogProductId);
+      });
+    });
     dialogEl.addEventListener('close', function () {
       if (dialogReturnFocus && document.contains(dialogReturnFocus)) dialogReturnFocus.focus();
       dialogReturnFocus = null;
@@ -267,10 +303,10 @@ window.Store = (function () {
     return dialogEl;
   }
 
-  function fillDialog(productId) {
+  function applyDialogTexts() {
+    if (!dialogEl) return;
     var next = location.pathname + location.search;
-    var loginHref = 'account.html?mode=login&next=' + encodeURIComponent(next);
-    var registerHref = 'account.html?mode=register&next=' + encodeURIComponent(next);
+    var nextParam = '?next=' + encodeURIComponent(next);
     dialogEl.querySelector('#favorite-dialog-title').textContent = window.I18N.t('favorites_login_title');
     dialogEl.querySelector('#favorite-dialog-body').textContent = window.I18N.t('favorites_login_body');
     var closeBtn = dialogEl.querySelector('.favorite-dialog-close');
@@ -279,22 +315,44 @@ window.Store = (function () {
     cancelBtn.textContent = window.I18N.t('admin_cancel');
     var login = dialogEl.querySelector('.favorite-dialog-login');
     login.textContent = window.I18N.t('favorites_login_login');
-    login.href = loginHref;
+    login.href = 'account.html?mode=login&next=' + encodeURIComponent(next);
     var register = dialogEl.querySelector('.favorite-dialog-register');
     register.textContent = window.I18N.t('favorites_login_register');
-    register.href = registerHref;
+    register.href = 'account.html?mode=register&next=' + encodeURIComponent(next);
+    var google = dialogEl.querySelector('.favorite-dialog-google');
+    google.href = '/api/auth/oauth/google/start' + nextParam;
+    google.setAttribute('aria-label', window.I18N.t('auth_continue_google'));
+    google.querySelector('span').textContent = window.I18N.t('auth_continue_google');
+    var apple = dialogEl.querySelector('.favorite-dialog-apple');
+    apple.href = '/api/auth/oauth/apple/start' + nextParam;
+    apple.setAttribute('aria-label', window.I18N.t('auth_continue_apple'));
+    apple.querySelector('span').textContent = window.I18N.t('auth_continue_apple');
+    dialogEl.querySelector('.favorite-dialog-divider span').textContent = window.I18N.t('auth_or_email');
+  }
+
+  function applyDialogProviders(providers) {
+    if (!dialogEl) return;
+    var google = dialogEl.querySelector('.favorite-dialog-google');
+    var apple = dialogEl.querySelector('.favorite-dialog-apple');
+    var social = dialogEl.querySelector('.favorite-dialog-social');
+    var divider = dialogEl.querySelector('.favorite-dialog-divider');
+    google.hidden = !providers.google;
+    apple.hidden = !providers.apple;
+    social.hidden = !(providers.google || providers.apple);
+    divider.hidden = social.hidden;
   }
 
   function showFavoriteLoginDialog(productId, sourceEl) {
     ensureDialog();
     dialogProductId = productId;
     dialogReturnFocus = sourceEl || document.activeElement;
-    fillDialog(productId);
+    applyDialogTexts();
     if (dialogEl.open) {
       dialogEl.close();
     }
     if (typeof dialogEl.showModal === 'function') dialogEl.showModal();
     else dialogEl.setAttribute('open', '');
+    getAuthProviders().then(applyDialogProviders);
     var login = dialogEl.querySelector('.favorite-dialog-login');
     if (login) login.focus();
   }
@@ -378,6 +436,7 @@ window.Store = (function () {
   return {
     api: api, langQuery: langQuery, priceHtml: priceHtml, productCard: productCard, favoriteButton: favoriteButton,
     updateCartBadge: updateCartBadge, updateFavoritesBadge: updateFavoritesBadge,
+    getAuthProviders: getAuthProviders, refreshDialogTexts: applyDialogTexts,
     setUser: setUser, getUser: getUser, showFavoriteLoginDialog: showFavoriteLoginDialog,
     initMenu: initMenu, initNav: initNav, esc: esc,
   };
@@ -391,21 +450,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 document.addEventListener('langchange', function () {
   window.Store.updateCartBadge();
-  var dialog = document.getElementById('favorite-login-dialog');
-  if (dialog) {
-    var title = dialog.querySelector('#favorite-dialog-title');
-    if (title) title.textContent = window.I18N.t('favorites_login_title');
-    var body = dialog.querySelector('#favorite-dialog-body');
-    if (body) body.textContent = window.I18N.t('favorites_login_body');
-    var closeBtn = dialog.querySelector('.favorite-dialog-close');
-    if (closeBtn) closeBtn.setAttribute('aria-label', window.I18N.t('dialog_close'));
-    var cancelBtn = dialog.querySelector('.favorite-dialog-cancel');
-    if (cancelBtn) cancelBtn.textContent = window.I18N.t('admin_cancel');
-    dialog.querySelectorAll('.favorite-dialog-login, .favorite-dialog-register').forEach(function (a) {
-      if (a.classList.contains('favorite-dialog-login')) a.textContent = window.I18N.t('favorites_login_login');
-      else a.textContent = window.I18N.t('favorites_login_register');
-    });
-  }
+  if (window.Store.refreshDialogTexts) window.Store.refreshDialogTexts();
   document.querySelectorAll('.favorite-toggle').forEach(function (btn) {
     var active = btn.getAttribute('aria-pressed') === 'true';
     var label = window.I18N.t(active ? 'remove_favorite' : 'add_favorite');

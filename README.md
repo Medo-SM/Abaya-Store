@@ -77,9 +77,30 @@ npm start
 | `WHATSAPP_NUMBER` | `967700000000` | Initial shop WhatsApp number (digits only) |
 | `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS to mark session cookies `Secure` |
 | `NODE_ENV` | unset | `production` also enables secure cookies |
+| `OAUTH_BASE_URL` | request host | Public HTTPS origin used to build social login callback URLs |
+| `GOOGLE_CLIENT_ID` | unset | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | unset | Google OAuth client secret |
+| `APPLE_CLIENT_ID` | unset | Apple Service ID (`client_id` for Sign in with Apple) |
+| `APPLE_TEAM_ID` | unset | Apple Developer Team ID |
+| `APPLE_KEY_ID` | unset | Key ID for the Sign in with Apple private key |
+| `APPLE_PRIVATE_KEY` | unset | Contents of the `.p8` private key (newlines may be literal `\n`) |
 
 `ADMIN_*` and `WHATSAPP_NUMBER` only seed an empty database. After that, manage
 the shop from the admin panel.
+
+### Social login (optional)
+
+Google and Apple sign-in buttons appear on the account page and in the saved
+favorites prompt only when the matching environment variables are configured.
+Register these callback URLs with each provider (replace the origin with your
+public HTTPS origin):
+
+- Google: `https://your-shop.example/api/auth/oauth/google/callback`
+- Apple: `https://your-shop.example/api/auth/oauth/apple/callback`
+
+Existing accounts are linked by verified email the first time a customer uses a
+provider; new social customers get a normal customer account. If no provider is
+configured, email/password sign-in remains the only option.
 
 ---
 
@@ -118,11 +139,16 @@ server when the order is placed.
 
 Favorites are account-only: signed-in customers can tap the heart on a product
 card or product page to save it, see the count in the header, and manage saved
-items on `favorites.html`. Guests who tap a heart get a login prompt with
-**Log in**, **Create account** and **Cancel**; after signing in they return to
-the page they were on and the intended product is added automatically.
-Favorites stay with the account across sign-ins, and deleting a product removes
-it from every customer’s favorites.
+items on `favorites.html`.
+
+Guests who tap a heart stay on the same page: a centered **“Save this item to
+your wishlist”** dialog opens over the product (a bottom sheet on mobile) with
+quick **Continue with Google** / **Continue with Apple** options when configured,
+plus **Log in**, **Create account** and **Cancel** for email sign-in. After
+signing in they return to the page they were on and the intended product is
+saved automatically, with the heart filled. Favorites stay with the account
+across sign-ins, and deleting a product removes it from every customer’s
+favorites.
 
 ### Language
 
@@ -292,10 +318,10 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 138 checks covering the catalogue, auth, favorites, cart,
-checkout, order stock handling, admin CRUD, uploads, settings and i18n
-symmetry, then removes the temporary database. It does not touch your
-production database.
+database, runs 149 checks covering the catalogue, auth, favorites, OAuth
+provider configuration, cart, checkout, order stock handling, admin CRUD,
+uploads, settings and i18n symmetry, then removes the temporary database. It
+does not touch your production database.
 
 Useful health check for monitoring:
 
@@ -334,6 +360,8 @@ backend and database.
 1. Install Node.js 18+ and run `npm install --omit=dev`.
 2. Set `HOST=0.0.0.0`, `PORT`, `DB_PATH`, `ADMIN_*`, `WHATSAPP_NUMBER` and
    `COOKIE_SECURE=1` (or `NODE_ENV=production`) in the service environment.
+   Add `OAUTH_BASE_URL` and the Google/Apple OAuth variables if you enable
+   social sign-in.
 3. Run `npm start` under a process manager (systemd, pm2, Docker, or your
    host’s Node runner) so it restarts after crashes and reboots.
 4. Put Nginx/Caddy in front for HTTPS and proxy requests to the Node port.
@@ -369,7 +397,7 @@ service user; the parent directory is created automatically.
 - [ ] Serve the site over HTTPS and set `COOKIE_SECURE=1` or
       `NODE_ENV=production`.
 - [ ] Keep `.env`, `data/shop.db` and `images/uploads/` private and backed up.
-- [ ] Do not commit real passwords, phone numbers or customer data.
+- [ ] Do not commit real passwords, phone numbers, OAuth secrets/keys or customer data.
 - [ ] Keep Node.js and `npm` dependencies updated; run `npm audit` periodically.
 - [ ] Review the admin account list if you add staff accounts.
 

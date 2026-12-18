@@ -9,6 +9,8 @@ const vm = require('vm');
 
 const PORT = 3199;
 const BASE = `http://127.0.0.1:${PORT}`;
+const OAUTH_PORT = 3200;
+const OAUTH_BASE = `http://127.0.0.1:${OAUTH_PORT}`;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'abaya-test-'));
 const dbPath = path.join(tmpDir, 'test.db');
 const uploadDir = path.join(__dirname, '..', 'images', 'uploads');
@@ -22,7 +24,7 @@ function check(name, cond, extra) {
 }
 
 class Jar {
-  constructor() { this.map = new Map(); }
+  constructor(base = BASE) { this.base = base; this.map = new Map(); }
   async fetch(urlPath, opts = {}) {
     const isForm = typeof FormData !== 'undefined' && opts.formData instanceof FormData;
     const headers = {
@@ -30,10 +32,11 @@ class Jar {
       ...(opts.headers || {}),
     };
     if (this.map.size) headers.cookie = [...this.map.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
-    const res = await fetch(BASE + urlPath, {
+    const res = await fetch(this.base + urlPath, {
       method: opts.method || 'GET',
       headers,
       body: isForm ? opts.formData : (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
+      redirect: opts.redirect || 'follow',
     });
     (res.headers.getSetCookie ? res.headers.getSetCookie() : []).forEach((c) => {
       const pair = c.split(';')[0];
@@ -45,10 +48,10 @@ class Jar {
   }
 }
 
-async function waitForServer(child) {
+async function waitForServer(child, base = BASE) {
   for (let i = 0; i < 60; i++) {
     try {
-      const r = await fetch(`${BASE}/api/health`);
+      const r = await fetch(`${base}/api/health`);
       if (r.ok) return;
     } catch (e) { /* not up yet */ }
     if (child.exitCode !== null) throw new Error('server exited early with code ' + child.exitCode);
@@ -113,6 +116,7 @@ async function testI18n() {
     env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), HOST: '127.0.0.1', ADMIN_PASSWORD: 'testadmin123' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  let oauthChild = null;
   let serverLog = '';
   child.stdout.on('data', (d) => { serverLog += d; });
   child.stderr.on('data', (d) => { serverLog += d; });
@@ -183,6 +187,11 @@ async function testI18n() {
     const cssText = await (await fetch(BASE + '/css/style.css')).text();
     check('stylesheet supports mobile menu open state', cssText.includes('nav ul.open'));
     check('stylesheet styles pagination buttons and skip link', cssText.includes('.page-btn button') && cssText.includes('.skip-link'));
+    const accountHtml = pagesHtml['/account.html'];
+    check('account page includes hidden social sign-in controls',
+      accountHtml.includes('id="social-auth"') && accountHtml.includes('id="social-google"') && accountHtml.includes('id="social-apple"'));
+    check('stylesheet includes social buttons and mobile favorite bottom sheet',
+      cssText.includes('.btn-social') && cssText.includes('favorite-dialog-sheet-in') && cssText.includes('inset: auto 0 0 0'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -281,6 +290,17 @@ async function testI18n() {
     check('signed-in user removes favorite', r.status === 200 && r.data.favorited === false && r.data.count === 0);
     r = await user.fetch('/api/favorites/1', { method: 'DELETE' });
     check('removing a missing favorite is idempotent', r.status === 200 && r.data.count === 0);
+
+    // --- social sign-in configuration ---
+    r = await guest.fetch('/api/auth/providers');
+    check('social providers are disabled without config',
+      r.status === 200 && r.data.google === false && r.data.apple === false, JSON.stringify(r.data));
+    r = await guest.fetch('/api/auth/oauth/google/start?next=%2Findex.html', { redirect: 'manual' });
+    check('unconfigured social start returns to account with a clear error',
+      r.status === 302 && (r.headers.get('location') || '').includes('/account.html?oauth_error=unavailable'), r.headers.get('location'));
+    r = await guest.fetch('/api/auth/oauth/apple/callback', { redirect: 'manual' });
+    check('unconfigured social callback returns to account with a clear error',
+      r.status === 302 && (r.headers.get('location') || '').includes('/account.html?oauth_error=unavailable'), r.headers.get('location'));
 
     // --- COD order ---
     const before = (await guest.fetch('/api/products/1')).data.product.stock;
@@ -441,6 +461,61 @@ async function testI18n() {
     r = await guest.fetch('/api/products?perPage=1');
     check('public API still works after auth rate limit', r.status === 200);
 
+    // --- configured social sign-in (OAuth start redirects + state guard) ---
+    oauthChild = spawn(process.execPath, ['server.js'], {
+      cwd: path.join(__dirname, '..'),
+      env: {
+        ...process.env,
+        DB_PATH: path.join(tmpDir, 'oauth.db'),
+        PORT: String(OAUTH_PORT),
+        HOST: '127.0.0.1',
+        OAUTH_BASE_URL: OAUTH_BASE,
+        GOOGLE_CLIENT_ID: 'test-google-client',
+        GOOGLE_CLIENT_SECRET: 'test-google-secret',
+        APPLE_CLIENT_ID: 'test.apple.client',
+        APPLE_TEAM_ID: 'TEAM123456',
+        APPLE_KEY_ID: 'KEY123456',
+        APPLE_PRIVATE_KEY: 'not-a-real-key',
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    oauthChild.stderr.on('data', (d) => { serverLog += d; });
+    await waitForServer(oauthChild, OAUTH_BASE);
+    const social = new Jar(OAUTH_BASE);
+    r = await social.fetch('/api/auth/providers');
+    check('configured social providers report available',
+      r.status === 200 && r.data.google === true && r.data.apple === true, JSON.stringify(r.data));
+    r = await social.fetch('/api/auth/oauth/google/start?next=%2Fproduct-details.html%3Fid%3D1', { redirect: 'manual' });
+    let location = r.headers.get('location') || '';
+    let authUrl = new URL(location);
+    check('google start redirects to Google OAuth with PKCE and return state',
+      r.status === 302 && authUrl.origin === 'https://accounts.google.com' &&
+      authUrl.searchParams.get('client_id') === 'test-google-client' &&
+      authUrl.searchParams.get('redirect_uri') === OAUTH_BASE + '/api/auth/oauth/google/callback' &&
+      authUrl.searchParams.get('response_type') === 'code' &&
+      authUrl.searchParams.get('code_challenge_method') === 'S256' &&
+      !!authUrl.searchParams.get('code_challenge') && !!authUrl.searchParams.get('state') && !!authUrl.searchParams.get('nonce'),
+      location);
+    const googleCookie = (r.headers.getSetCookie() || []).find((c) => c.startsWith('as_oauth_tx=')) || '';
+    check('google start stores an HTTP-only state cookie',
+      googleCookie.includes('HttpOnly') && googleCookie.includes('SameSite=Lax'), googleCookie);
+    r = await social.fetch('/api/auth/oauth/google/callback?code=fake&state=wrong-state', { redirect: 'manual' });
+    location = r.headers.get('location') || '';
+    check('social callback rejects mismatched state and preserves next page',
+      r.status === 302 && location.includes('oauth_error=state') && location.includes('next=%2Fproduct-details.html%3Fid%3D1'), location);
+    r = await social.fetch('/api/auth/oauth/apple/start?next=%2Findex.html', { redirect: 'manual' });
+    location = r.headers.get('location') || '';
+    authUrl = new URL(location);
+    check('apple start redirects to Apple with form_post and requested scopes',
+      r.status === 302 && authUrl.origin === 'https://appleid.apple.com' &&
+      authUrl.searchParams.get('client_id') === 'test.apple.client' &&
+      authUrl.searchParams.get('response_mode') === 'form_post' &&
+      authUrl.searchParams.get('scope') === 'name email' && !!authUrl.searchParams.get('state'),
+      location);
+    const appleCookie = (r.headers.getSetCookie() || []).find((c) => c.startsWith('as_oauth_tx=')) || '';
+    check('apple start uses SameSite=None; Secure state cookie for cross-site POST callback',
+      appleCookie.includes('HttpOnly') && appleCookie.includes('SameSite=None') && appleCookie.includes('Secure'), appleCookie);
+
     console.log(`\nAll ${passed} checks passed.`);
   } catch (e) {
     console.error('\n' + e.message);
@@ -448,6 +523,7 @@ async function testI18n() {
     process.exitCode = 1;
   } finally {
     child.kill('SIGTERM');
+    if (oauthChild) oauthChild.kill('SIGTERM');
     fs.rmSync(tmpDir, { recursive: true, force: true });
     createdUploads.forEach((f) => { try { fs.rmSync(f, { force: true }); } catch (e) {} });
   }
