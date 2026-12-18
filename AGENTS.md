@@ -167,11 +167,16 @@ git diff --check     # whitespace/conflict check before committing
   tab with live preview and upload reuse. Keep link/image validation safe
   (no `..` paths, no unsafe protocols, existing-product checks for product
   links).
-- **Categories:** currently fixed to `classic`, `embroidered`, `belted`, `wrap`
-  in server/admin code and `cat_*` i18n keys unless/until category CRUD is
-  added. If implementing editable categories, update all validation, API
-  contracts, admin product select/table, storefront filters/cards/breadcrumbs,
-  EN/AR labels, migrations, tests, and docs together.
+- **Categories:** admin-managed in the `categories` table (`slug`, EN/AR
+  names and descriptions, image, `show_on_home`, `sort_order`). Slugs are
+  generated from `name_en` on create and immutable so product links stay
+  stable; `products.category` stores the slug. Public `GET /api/categories`
+  returns localized ordered rows with `showOnHome` and `count`; product
+  responses add localized `categoryName`. Deleting a category with products
+  returns `409 { code: "CATEGORY_IN_USE" }`. Default categories seed once via
+  the `categories_seeded` settings marker so admin edits/deletions survive
+  restarts. If changing category behavior, update validation, API docs,
+  `js/admin.js`, storefront rendering, EN/AR labels, tests, and docs together.
 
 ## Testing and verification
 

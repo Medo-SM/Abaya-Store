@@ -1,6 +1,44 @@
-// Home page: render Featured/Latest products and the admin-managed offer.
+// Home page: render homepage categories, Featured/Latest products and the admin-managed offer.
 (function () {
   var offerSeq = 0;
+  var categorySeq = 0;
+
+  function renderCategories() {
+    var grid = document.getElementById('home-category-grid');
+    var section = document.getElementById('home-categories');
+    if (!grid) return;
+    var seq = ++categorySeq;
+    Store.api('/api/categories?' + Store.langQuery())
+      .then(function (data) {
+        if (seq !== categorySeq) return;
+        var cats = (data.categories || []).filter(function (c) { return c.showOnHome; });
+        if (!cats.length) {
+          grid.innerHTML = '';
+          if (section) section.hidden = true;
+          return;
+        }
+        if (section) section.hidden = false;
+        grid.innerHTML = cats.map(function (c) {
+          var media = c.image
+            ? '<img src="' + Store.esc(c.image) + '" alt="" width="763" height="756" loading="lazy" decoding="async">'
+            : '';
+          var desc = c.description
+            ? '<span class="category-desc">' + Store.esc(c.description) + '</span>'
+            : '';
+          return '<a class="category-card" href="product.html?category=' + encodeURIComponent(c.slug) + '">' +
+            '<span class="category-media">' + media + '</span>' +
+            '<span class="category-caption">' +
+              '<span class="category-name">' + Store.esc(c.name) + '</span>' + desc +
+            '</span>' +
+          '</a>';
+        }).join('');
+      })
+      .catch(function () {
+        if (seq !== categorySeq) return;
+        grid.innerHTML = '';
+        if (section) section.hidden = true;
+      });
+  }
 
   function renderInto(id, query) {
     var el = document.getElementById(id);
@@ -56,6 +94,7 @@
   }
 
   function render() {
+    renderCategories();
     renderInto('featured-products', 'featured=1&sort=featured');
     renderInto('latest-products', 'latest=1&sort=latest');
     renderOffer();

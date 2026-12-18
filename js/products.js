@@ -6,12 +6,12 @@
   var debounce = null;
 
   function loadCategories() {
-    return Store.api('/api/categories')
+    return Store.api('/api/categories?' + Store.langQuery())
       .then(function (data) {
         var html = '<option value="">' + I18N.t('all_categories') + '</option>';
         data.categories.forEach(function (c) {
-          html += '<option value="' + Store.esc(c.category) + '"' + (state.category === c.category ? ' selected' : '') + '>' +
-            I18N.t('cat_' + c.category) + ' (' + c.count + ')</option>';
+          html += '<option value="' + Store.esc(c.slug) + '"' + (state.category === c.slug ? ' selected' : '') + '>' +
+            Store.esc(c.name) + ' (' + c.count + ')</option>';
         });
         catSel.innerHTML = html;
       })

@@ -2,14 +2,14 @@
 (function () {
   var STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
   var WA_LOCKED = ['confirmed', 'shipped', 'delivered'];
-  var CATS = ['classic', 'embroidered', 'belted', 'wrap'];
-  var TABS = ['products', 'orders', 'comments', 'offer', 'settings'];
+  var TABS = ['products', 'categories', 'orders', 'comments', 'offer', 'settings'];
   var root = null;
   var ready = false;
   var activeTab = 'products';
   var orderFilter = '';
   var commentFilter = 'reported';
   var commentPage = 1;
+  var categoriesCache = [];
 
   function msg(text, ok) {
     var el = document.getElementById('admin-msg');
@@ -54,6 +54,7 @@
       '<p class="form-error admin-msg" id="admin-msg" role="status" aria-live="polite"></p>' +
       '<div class="admin-tabs" role="tablist" aria-label="' + Store.esc(I18N.t('admin_title')) + '">' +
         '<button type="button" role="tab" id="admin-tab-products" class="admin-tab" data-tab="products" aria-controls="tab-products">' + I18N.t('admin_products') + '</button>' +
+        '<button type="button" role="tab" id="admin-tab-categories" class="admin-tab" data-tab="categories" aria-controls="tab-categories">' + I18N.t('admin_categories') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-orders" class="admin-tab" data-tab="orders" aria-controls="tab-orders">' + I18N.t('admin_orders') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-comments" class="admin-tab" data-tab="comments" aria-controls="tab-comments">' + I18N.t('admin_comments') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-offer" class="admin-tab" data-tab="offer" aria-controls="tab-offer">' + I18N.t('admin_offer') + '</button>' +
@@ -61,6 +62,7 @@
       '</div>' +
       '<div class="admin-panels">' +
         '<section id="tab-products" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-products"></section>' +
+        '<section id="tab-categories" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-categories" hidden></section>' +
         '<section id="tab-orders" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-orders" hidden></section>' +
         '<section id="tab-comments" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-comments" hidden></section>' +
         '<section id="tab-offer" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-offer" hidden></section>' +
@@ -79,6 +81,7 @@
     });
     setActiveTab(activeTab);
     loadProducts();
+    loadCategories();
     loadOrders();
     loadComments();
     loadOffer();
@@ -125,9 +128,14 @@
     p = p || {};
     var editing = !!p.id;
     var initialImages = productImages(p);
-    var catOpts = CATS.map(function (c) {
-      return '<option value="' + c + '"' + (p.category === c ? ' selected' : '') + '>' + I18N.t('cat_' + c) + '</option>';
+    var lang = I18N.getLang();
+    var catOpts = categoriesCache.map(function (c) {
+      var label = lang === 'ar' ? c.name_ar : c.name_en;
+      return '<option value="' + Store.esc(c.slug) + '"' + (p.category === c.slug ? ' selected' : '') + '>' + Store.esc(label) + '</option>';
     }).join('');
+    if (p.category && !categoriesCache.some(function (c) { return c.slug === p.category; })) {
+      catOpts += '<option value="' + Store.esc(p.category) + '" selected>' + Store.esc(p.categoryName || p.category) + '</option>';
+    }
     return '<form id="product-form" class="admin-form admin-form-card">' +
       '<input type="hidden" name="id" value="' + (p.id || '') + '">' +
       '<h3 class="panel-title admin-form-title">' + I18N.t(editing ? 'admin_edit_product' : 'admin_add_product') + '</h3>' +
@@ -170,7 +178,12 @@
   function loadProducts(editProduct) {
     var box = document.getElementById('tab-products');
     if (!box) return;
-    Store.api('/api/products?perPage=48&lang=en').then(function (data) {
+    Promise.all([
+      Store.api('/api/products?perPage=48&lang=' + I18N.getLang()),
+      Store.api('/api/admin/categories?lang=' + I18N.getLang()),
+    ]).then(function (results) {
+      var data = results[0];
+      categoriesCache = results[1].categories || [];
       var rows = data.products.map(function (p) {
         var flags = '';
         if (p.featured) flags += '<span class="admin-flag">' + I18N.t('admin_featured_label') + '</span>';
@@ -190,7 +203,7 @@
             '</div></div></td>' +
           '<td class="admin-price">' + I18N.formatPrice(p.price) + compare + '</td>' +
           '<td><span class="admin-stock' + stockClass + '">' + Store.esc(stockLabel) + '</span></td>' +
-          '<td>' + I18N.t('cat_' + p.category) + '</td>' +
+          '<td>' + Store.esc(p.categoryName || p.category) + '</td>' +
           '<td class="admin-actions-cell">' +
             '<button type="button" class="btn btn-small btn-secondary edit-product" data-id="' + p.id + '" aria-label="' + Store.esc(I18N.t('admin_edit') + ' — ' + p.name_en) + '">' + I18N.t('admin_edit') + '</button>' +
             '<button type="button" class="btn btn-small btn-danger delete-product" data-id="' + p.id + '" data-name="' + Store.esc(p.name_en) + '" aria-label="' + Store.esc(I18N.t('admin_delete') + ' — ' + p.name_en) + '">' + I18N.t('admin_delete') + '</button>' +
@@ -328,6 +341,204 @@
         msg(err.message);
         if (submit) { submit.disabled = false; submit.removeAttribute('aria-busy'); }
       });
+    });
+  }
+
+  // ---- categories ----
+  function categoryForm(c) {
+    c = c || {};
+    var editing = !!c.id;
+    var slugInfo = editing
+      ? '<p class="admin-category-note"><strong>' + I18N.t('admin_slug_label') + ':</strong> <code>' + Store.esc(c.slug) + '</code> — ' + I18N.t('admin_slug_hint') + '</p>'
+      : '<p class="admin-category-note">' + I18N.t('admin_slug_hint') + '</p>';
+    return '<form id="category-form" class="admin-form admin-form-card" novalidate>' +
+      '<h3 class="panel-title admin-form-title">' + I18N.t(editing ? 'admin_edit_category' : 'admin_add_category') + '</h3>' +
+      '<div class="form-row">' +
+        field('cf-name-en', 'admin_name_en', '<input id="cf-name-en" name="name_en" required value="' + Store.esc(c.name_en || '') + '">') +
+        field('cf-name-ar', 'admin_name_ar', '<input id="cf-name-ar" name="name_ar" dir="rtl" lang="ar" required value="' + Store.esc(c.name_ar || '') + '">') +
+      '</div>' +
+      '<div class="form-row">' +
+        field('cf-desc-en', 'admin_desc_en', '<textarea id="cf-desc-en" name="description_en" rows="2">' + Store.esc(c.description_en || '') + '</textarea>') +
+        field('cf-desc-ar', 'admin_desc_ar', '<textarea id="cf-desc-ar" name="description_ar" dir="rtl" lang="ar" rows="2">' + Store.esc(c.description_ar || '') + '</textarea>') +
+      '</div>' +
+      '<div class="form-row">' +
+        field('cf-image', 'admin_category_image', '<input id="cf-image" name="image" required value="' + Store.esc(c.image || '') + '">') +
+        field('cf-upload', 'admin_upload_image', '<input id="cf-upload" type="file" accept="image/jpeg,image/png,image/gif,image/webp">') +
+      '</div>' +
+      '<div class="form-field admin-category-preview-field">' +
+        '<img class="admin-category-preview" id="cf-preview" alt="" width="96" height="96"' +
+          (c.image ? ' src="' + Store.esc(c.image) + '"' : ' hidden') + '>' +
+      '</div>' +
+      '<div class="form-row">' +
+        field('cf-sort', 'admin_sort_order', '<input id="cf-sort" name="sort_order" type="number" min="0" step="1" value="' + Store.esc(c.sortOrder != null ? c.sortOrder : 0) + '">') +
+      '</div>' +
+      slugInfo +
+      '<div class="admin-checks">' +
+        '<label class="check-label" for="cf-home"><input id="cf-home" type="checkbox" name="show_on_home"' + (c.showOnHome ? ' checked' : '') + '><span>' + I18N.t('admin_show_on_home') + '</span></label>' +
+      '</div>' +
+      '<div class="admin-form-actions">' +
+        '<button type="submit" class="btn">' + I18N.t('admin_save') + '</button>' +
+        '<button type="button" class="btn btn-secondary" id="category-cancel">' + I18N.t('admin_cancel') + '</button>' +
+      '</div>' +
+    '</form>';
+  }
+
+  function wireCategoryForm() {
+    var form = document.getElementById('category-form');
+    if (!form) return;
+    var cancel = document.getElementById('category-cancel');
+    if (cancel) cancel.addEventListener('click', function () { msg(''); loadCategories(); });
+
+    var imageInput = document.getElementById('cf-image');
+    var preview = document.getElementById('cf-preview');
+    var upload = document.getElementById('cf-upload');
+
+    function syncPreview() {
+      if (!preview || !imageInput) return;
+      var value = imageInput.value.trim();
+      if (value) {
+        preview.src = value;
+        preview.hidden = false;
+      } else {
+        preview.removeAttribute('src');
+        preview.hidden = true;
+      }
+    }
+    if (imageInput) imageInput.addEventListener('input', syncPreview);
+    if (upload) upload.addEventListener('change', function () {
+      if (!upload.files[0]) return;
+      var fd = new FormData();
+      fd.append('image', upload.files[0]);
+      msg(I18N.t('admin_uploading'), true);
+      fetch('/api/admin/upload', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          var url = res.d.image || (Array.isArray(res.d.images) && res.d.images[0]) || '';
+          if (res.ok && url) {
+            if (imageInput) imageInput.value = url;
+            syncPreview();
+            msg('');
+          } else {
+            msg(res.d.error || I18N.t('error_generic'));
+          }
+          upload.value = '';
+        })
+        .catch(function () { msg(I18N.t('error_generic')); upload.value = ''; });
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var body = {
+        name_en: form.elements.name_en.value.trim(),
+        name_ar: form.elements.name_ar.value.trim(),
+        description_en: form.elements.description_en.value.trim(),
+        description_ar: form.elements.description_ar.value.trim(),
+        image: form.elements.image.value.trim(),
+        sort_order: form.elements.sort_order.value.trim(),
+        show_on_home: !!form.querySelector('[name="show_on_home"]').checked,
+      };
+      var editingId = form.getAttribute('data-id');
+      var submit = form.querySelector('button[type="submit"]');
+      if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); }
+      var req = editingId
+        ? Store.api('/api/admin/categories/' + editingId, { method: 'PUT', body: body })
+        : Store.api('/api/admin/categories', { method: 'POST', body: body });
+      req.then(function () {
+        msg(I18N.t('admin_saved'), true);
+        loadCategories();
+        loadProducts();
+      }).catch(function (err) {
+        msg(err.message);
+        if (submit) { submit.disabled = false; submit.removeAttribute('aria-busy'); }
+      });
+    });
+  }
+
+  function loadCategories(editCategory) {
+    var box = document.getElementById('tab-categories');
+    if (!box) return;
+    Store.api('/api/admin/categories?lang=' + I18N.getLang()).then(function (data) {
+      var cats = data.categories || [];
+      categoriesCache = cats;
+      var rows = cats.map(function (c) {
+        var isAr = I18N.getLang() === 'ar';
+        var displayName = isAr ? c.name_ar : c.name_en;
+        var thumb = c.image
+          ? '<img class="admin-category-thumb" src="' + Store.esc(c.image) + '" alt="" width="56" height="56" loading="lazy" decoding="async">'
+          : '';
+        return '<tr>' +
+          '<td>' + thumb + '</td>' +
+          '<td><span class="admin-product-name">' + Store.esc(c.name_en) + '</span></td>' +
+          '<td><span class="admin-product-ar" dir="rtl" lang="ar">' + Store.esc(c.name_ar) + '</span></td>' +
+          '<td><code class="admin-category-slug">' + Store.esc(c.slug) + '</code></td>' +
+          '<td>' + Store.esc(c.sortOrder) + '</td>' +
+          '<td>' + I18N.t(c.showOnHome ? 'admin_yes' : 'admin_no') + '</td>' +
+          '<td>' + Store.esc(c.count) + '</td>' +
+          '<td class="admin-actions-cell">' +
+            '<button type="button" class="btn btn-small btn-secondary edit-category" data-id="' + c.id + '" aria-label="' + Store.esc(I18N.t('admin_edit') + ' — ' + displayName) + '">' + I18N.t('admin_edit') + '</button>' +
+            '<button type="button" class="btn btn-small btn-danger delete-category" data-id="' + c.id + '" data-name="' + Store.esc(displayName) + '" aria-label="' + Store.esc(I18N.t('admin_delete') + ' — ' + displayName) + '">' + I18N.t('admin_delete') + '</button>' +
+          '</td></tr>';
+      }).join('');
+      var formHtml = editCategory ? categoryForm(editCategory) : '';
+      box.innerHTML =
+        panelHead('admin_categories', 'admin_categories_desc',
+          '<div class="admin-panel-actions">' +
+            '<span class="admin-count">' + Store.esc(I18N.t('admin_categories_count', { n: cats.length })) + '</span>' +
+            '<button type="button" class="btn" id="new-category-btn"><span aria-hidden="true">+</span> ' + I18N.t('admin_add_category') + '</button>' +
+          '</div>') +
+        '<div id="category-form-wrap">' + formHtml + '</div>' +
+        (cats.length
+          ? '<div class="admin-card"><div class="table-scroll"><table class="admin-table">' +
+              '<caption class="sr-only">' + I18N.t('admin_categories') + '</caption>' +
+              '<thead><tr>' +
+                '<th scope="col">' + I18N.t('admin_category_image') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_name_en') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_name_ar') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_slug_label') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_sort_order') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_homepage') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_products') + '</th>' +
+                '<th scope="col">' + I18N.t('admin_actions') + '</th>' +
+              '</tr></thead>' +
+              '<tbody>' + rows + '</tbody></table></div></div>'
+          : '<div class="empty-state"><p>' + I18N.t('admin_no_categories') + '</p></div>');
+      var form = document.getElementById('category-form');
+      if (form && editCategory && editCategory.id) form.setAttribute('data-id', String(editCategory.id));
+      wireCategoryForm();
+      var newBtn = document.getElementById('new-category-btn');
+      if (newBtn) newBtn.addEventListener('click', function () { msg(''); loadCategories({}); });
+      box.querySelectorAll('.edit-category').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = parseInt(btn.getAttribute('data-id'), 10);
+          var c = cats.find(function (x) { return x.id === id; });
+          if (!c) return;
+          msg('');
+          loadCategories(c);
+        });
+      });
+      box.querySelectorAll('.delete-category').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var name = btn.getAttribute('data-name');
+          if (!confirm(I18N.t('admin_confirm_delete_category', { name: name }))) return;
+          btn.disabled = true;
+          Store.api('/api/admin/categories/' + btn.getAttribute('data-id'), { method: 'DELETE' })
+            .then(function () {
+              msg(I18N.t('admin_deleted'), true);
+              loadCategories();
+              loadProducts();
+            })
+            .catch(function (err) {
+              btn.disabled = false;
+              msg(err.code === 'CATEGORY_IN_USE' ? I18N.t('admin_category_in_use') : err.message);
+            });
+        });
+      });
+      if (editCategory && editCategory.id) {
+        var first = document.getElementById('cf-name-en');
+        if (first) first.focus();
+      }
+    }).catch(function (e) {
+      box.innerHTML = '<p class="form-error">' + Store.esc(e.message) + '</p>';
     });
   }
 

@@ -4,7 +4,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const fs = require('fs');
-const { db, getSetting, setSetting, seedProducts, seedAdmin, DEFAULT_OFFER } = require('./db');
+const { db, getSetting, setSetting, seedCategories, seedProducts, seedAdmin, DEFAULT_OFFER } = require('./db');
+seedCategories();
 seedProducts();
 seedAdmin();
 
@@ -224,8 +225,18 @@ function favoriteIdSet(req) {
   );
 }
 
-function localizeProduct(row, lang, favoriteIds) {
+function categoryNameMap() {
+  const map = new Map();
+  db.prepare('SELECT slug, name_en, name_ar FROM categories').all()
+    .forEach((c) => map.set(c.slug, c));
+  return map;
+}
+
+function localizeProduct(row, lang, favoriteIds, catNames) {
   const ar = lang === 'ar';
+  const names = catNames || categoryNameMap();
+  const cat = names.get(row.category);
+  const categoryName = cat ? (ar ? cat.name_ar : cat.name_en) : row.category;
   return {
     id: row.id,
     name: ar ? row.name_ar : row.name_en,
@@ -238,6 +249,7 @@ function localizeProduct(row, lang, favoriteIds) {
     compareAt: row.compare_at,
     onSale: !!row.compare_at && row.compare_at > row.price,
     category: row.category,
+    categoryName,
     image: row.image,
     images: parseImages(row.images, row.image),
     stock: row.stock,
@@ -280,8 +292,9 @@ app.get('/api/products', (req, res) => {
     )
     .all({ ...params, limit: perPage, offset: (page - 1) * perPage });
   const favoriteIds = favoriteIdSet(req);
+  const catNames = categoryNameMap();
   res.json({
-    products: rows.map((r) => localizeProduct(r, lang, favoriteIds)),
+    products: rows.map((r) => localizeProduct(r, lang, favoriteIds, catNames)),
     total,
     page,
     perPage,
@@ -305,9 +318,11 @@ app.get('/api/products/:id', (req, res) => {
     .prepare('SELECT * FROM products WHERE id != ? ORDER BY sold DESC LIMIT 4')
     .all(row.id);
   const favoriteIds = favoriteIdSet(req);
+  const lang = langOf(req);
+  const catNames = categoryNameMap();
   res.json({
-    product: localizeProduct(row, langOf(req), favoriteIds),
-    related: (related.length >= 4 ? related : fallback).slice(0, 4).map((r) => localizeProduct(r, langOf(req), favoriteIds)),
+    product: localizeProduct(row, lang, favoriteIds, catNames),
+    related: (related.length >= 4 ? related : fallback).slice(0, 4).map((r) => localizeProduct(r, lang, favoriteIds, catNames)),
   });
 });
 
@@ -470,11 +485,36 @@ app.post('/api/comments/:id/report', requireAuth, (req, res) => {
   res.status(201).json({ ok: true, reported: true });
 });
 
+function categoryView(row, lang, count) {
+  const ar = lang === 'ar';
+  return {
+    id: row.id,
+    slug: row.slug,
+    category: row.slug,
+    name: ar ? row.name_ar : row.name_en,
+    name_en: row.name_en,
+    name_ar: row.name_ar,
+    description: ar ? row.description_ar : row.description_en,
+    description_en: row.description_en,
+    description_ar: row.description_ar,
+    image: row.image,
+    showOnHome: !!row.show_on_home,
+    sortOrder: row.sort_order,
+    count: Math.max(0, Number(count != null ? count : row.product_count) || 0),
+  };
+}
+
+function listCategories(lang) {
+  const rows = db.prepare(`
+    SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category = c.slug) AS product_count
+    FROM categories c
+    ORDER BY c.sort_order ASC, c.id ASC
+  `).all();
+  return rows.map((row) => categoryView(row, lang, row.product_count));
+}
+
 app.get('/api/categories', (req, res) => {
-  const rows = db
-    .prepare('SELECT category, COUNT(*) AS count FROM products GROUP BY category ORDER BY category')
-    .all();
-  res.json({ categories: rows });
+  res.json({ categories: listCategories(langOf(req)) });
 });
 
 app.get('/api/settings', (req, res) => {
@@ -584,8 +624,9 @@ function cartPayload(req) {
     WHERE ci.owner_type = ? AND ci.owner_id = ?
     ORDER BY ci.id ASC
   `).all(owner.type, owner.id);
+  const catNames = categoryNameMap();
   const items = rows.map((r) => {
-    const p = localizeProduct(r, lang);
+    const p = localizeProduct(r, lang, null, catNames);
     return {
       cartId: r.cart_id, productId: r.id, name: p.name, name_en: p.name_en, name_ar: p.name_ar,
       image: p.image, price: r.price, size: r.size, quantity: r.quantity,
@@ -973,7 +1014,8 @@ app.get('/api/favorites', requireAuth, (req, res) => {
     WHERE f.user_id = ? ORDER BY f.created_at DESC, p.id ASC
   `).all(req.user.id);
   const favoriteIds = new Set(rows.map((r) => r.id));
-  const items = rows.map((r) => localizeProduct(r, lang, favoriteIds));
+  const catNames = categoryNameMap();
+  const items = rows.map((r) => localizeProduct(r, lang, favoriteIds, catNames));
   res.json({ items, count: items.length });
 });
 
@@ -1138,7 +1180,6 @@ app.post('/api/orders/:id/whatsapp-sent', (req, res) => {
 });
 
 // --- admin ------------------------------------------------------------------
-const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const WHATSAPP_REQUIRED_STATUSES = ['confirmed', 'shipped', 'delivered'];
 const MAX_PRODUCT_IMAGES = 8;
@@ -1196,7 +1237,10 @@ function validateProduct(body, existing) {
   if (!Number.isInteger(price) || price <= 0) return { error: 'Price must be a positive amount in YER' };
   if (compareAt != null && (!Number.isInteger(compareAt) || compareAt <= 0)) return { error: 'Compare-at price must be a positive amount' };
   if (!Number.isInteger(stock) || stock < 0) return { error: 'Stock must be 0 or more' };
-  if (!CATEGORIES.includes(p.category)) return { error: 'Invalid category' };
+  const category = p.category == null ? '' : String(p.category);
+  if (!category || !db.prepare('SELECT slug FROM categories WHERE slug = ?').get(category)) {
+    return { error: 'Invalid category' };
+  }
 
   const hasImages = !!body && Object.prototype.hasOwnProperty.call(body, 'images');
   const hasImage = !!body && Object.prototype.hasOwnProperty.call(body, 'image');
@@ -1228,7 +1272,7 @@ function validateProduct(body, existing) {
       description_en: cleanText(p.description_en, 2000),
       description_ar: cleanText(p.description_ar, 2000),
       price, compare_at: compareAt,
-      category: p.category, image: images[0], images: JSON.stringify(images), stock,
+      category, image: images[0], images: JSON.stringify(images), stock,
       featured: p.featured ? 1 : 0, latest: p.latest ? 1 : 0,
     },
   };
@@ -1260,6 +1304,113 @@ app.post('/api/admin/upload', requireAdmin, upload.array('image', MAX_PRODUCT_IM
 app.use('/api/admin', (err, req, res, next) => {
   if (err) return res.status(400).json({ error: err.message });
   next();
+});
+
+function categorySlugBase(name) {
+  const base = String(name || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return base || 'category';
+}
+
+function uniqueCategorySlug(name) {
+  const base = categorySlugBase(name);
+  let slug = base;
+  let n = 2;
+  while (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug)) {
+    const suffix = '-' + n++;
+    slug = base.slice(0, 60 - suffix.length) + suffix;
+  }
+  return slug;
+}
+
+function categoryFlag(value) {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'on';
+}
+
+function validateCategory(body, existing) {
+  const c = { ...(existing || {}), ...(body || {}) };
+  const name_en = cleanText(c.name_en, 120);
+  const name_ar = cleanText(c.name_ar, 120);
+  if (name_en.length < 2 || name_ar.length < 2) {
+    return { error: 'Both English and Arabic category names are required' };
+  }
+  const image = cleanText(c.image, 500);
+  if (!isImagePath(image)) return { error: 'A valid category image is required' };
+  const rawSort = c.sort_order === '' || c.sort_order == null ? 0 : c.sort_order;
+  const sort_order = parseInt(rawSort, 10);
+  if (!Number.isInteger(sort_order) || sort_order < 0) return { error: 'Sort order must be 0 or more' };
+  return {
+    value: {
+      name_en,
+      name_ar,
+      description_en: cleanText(c.description_en, 2000),
+      description_ar: cleanText(c.description_ar, 2000),
+      image,
+      show_on_home: categoryFlag(c.show_on_home) ? 1 : 0,
+      sort_order,
+    },
+  };
+}
+
+function categoryProductCount(slug) {
+  return db.prepare('SELECT COUNT(*) AS c FROM products WHERE category = ?').get(slug).c;
+}
+
+app.get('/api/admin/categories', requireAdmin, (req, res) => {
+  res.json({ categories: listCategories(langOf(req)) });
+});
+
+app.post('/api/admin/categories', requireAdmin, (req, res) => {
+  const { value, error } = validateCategory(req.body);
+  if (error) return res.status(400).json({ error });
+  const create = db.transaction(() => {
+    const slug = uniqueCategorySlug(value.name_en);
+    const info = db.prepare(`
+      INSERT INTO categories(slug,name_en,name_ar,description_en,description_ar,image,show_on_home,sort_order)
+      VALUES(@slug,@name_en,@name_ar,@description_en,@description_ar,@image,@show_on_home,@sort_order)
+    `).run({ ...value, slug });
+    return db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
+  });
+  const row = create();
+  res.status(201).json({ category: categoryView(row, 'en', 0) });
+});
+
+app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Category not found' });
+  const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Category not found' });
+  const { value, error } = validateCategory(req.body, existing);
+  if (error) return res.status(400).json({ error });
+  // Slugs are immutable so product links never change after a rename.
+  db.prepare(`
+    UPDATE categories SET name_en=@name_en,name_ar=@name_ar,description_en=@description_en,
+    description_ar=@description_ar,image=@image,show_on_home=@show_on_home,sort_order=@sort_order
+    WHERE id=@id
+  `).run({ ...value, id: existing.id });
+  const row = db.prepare('SELECT * FROM categories WHERE id = ?').get(existing.id);
+  res.json({ category: categoryView(row, 'en', categoryProductCount(row.slug)) });
+});
+
+app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Category not found' });
+  const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Category not found' });
+  if (categoryProductCount(existing.slug) > 0) {
+    return res.status(409).json({
+      error: 'This category still has products. Move them before deleting it.',
+      code: 'CATEGORY_IN_USE',
+    });
+  }
+  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/products', requireAdmin, (req, res) => {

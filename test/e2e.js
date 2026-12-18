@@ -160,6 +160,26 @@ async function testI18n() {
     check('non-numeric product id is 404', r.status === 404, `got ${r.status}`);
     r = await guest.fetch('/api/categories');
     check('categories endpoint returns 4 categories', r.data.categories.length === 4, JSON.stringify(r.data.categories));
+    check('seeded categories keep homepage visibility, order, images and counts',
+      r.data.categories.map((c) => c.slug).join(',') === 'embroidered,classic,belted,wrap' &&
+      r.data.categories.map((c) => c.showOnHome).join(',') === 'true,true,true,false' &&
+      r.data.categories.map((c) => c.sortOrder).join(',') === '1,2,3,4' &&
+      r.data.categories.map((c) => c.count).join(',') === '4,2,1,1' &&
+      r.data.categories.every((c) => c.name && c.name_en && c.name_ar && c.description && c.image && c.category === c.slug),
+      JSON.stringify(r.data.categories));
+    r = await guest.fetch('/api/categories?lang=ar');
+    check('public categories localize names and descriptions for Arabic',
+      r.data.categories.length === 4 && /[\u0600-\u06FF]/.test(r.data.categories[0].name) &&
+      /[\u0600-\u06FF]/.test(r.data.categories[0].description) &&
+      r.data.categories[0].name !== r.data.categories[0].name_en, JSON.stringify(r.data.categories[0]));
+    r = await guest.fetch('/api/products/1?lang=en');
+    check('product responses include localized category display name',
+      r.data.product.category === 'embroidered' && r.data.product.categoryName === 'Embroidered',
+      JSON.stringify(r.data.product));
+    r = await guest.fetch('/api/products/1?lang=ar');
+    check('product category display name localizes in Arabic',
+      r.data.product.category === 'embroidered' && /[\u0600-\u06FF]/.test(r.data.product.categoryName) &&
+      r.data.product.categoryName === 'مطرّزة', JSON.stringify(r.data.product));
     const home = await (await fetch(BASE + '/')).text();
     check('home page renders product containers', home.includes('featured-products') && home.includes('latest-products'));
     const pagePaths = ['/', '/product.html', '/about.html', '/contact.html', '/account.html', '/cart.html', '/checkout.html', '/admin.html', '/product-details.html', '/confirmation.html', '/favorites.html'];
@@ -221,6 +241,23 @@ async function testI18n() {
       adminJs.includes("'comments'") && adminJs.includes('id="tab-comments"') && adminJs.includes('loadComments'));
     check('stylesheet includes comment and moderation styles',
       cssText.includes('.product-comments') && cssText.includes('.comment-card') && cssText.includes('.admin-comment-list'));
+    const mainJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.js'), 'utf8');
+    const productsJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'products.js'), 'utf8');
+    const productJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'product.js'), 'utf8');
+    check('homepage category grid is API-driven and escapes admin content',
+      home.includes('id="home-category-grid"') && !/data-i18n="cat_/.test(home) &&
+      mainJs.includes('/api/categories') && mainJs.includes('showOnHome') &&
+      mainJs.includes('Store.esc(c.name)') && mainJs.includes('Store.esc(c.description)'));
+    check('storefront filters and breadcrumbs use admin-managed category names',
+      productsJs.includes('Store.esc(c.name)') && !productsJs.includes("I18N.t('cat_") &&
+      productJs.includes('p.categoryName') && !productJs.includes("I18N.t('cat_"));
+    check('admin UI registers the categories tab and category CRUD',
+      adminJs.includes("'categories'") && adminJs.includes('id="tab-categories"') &&
+      adminJs.includes('loadCategories') && adminJs.includes('/api/admin/categories') &&
+      adminJs.includes('show_on_home') && adminJs.includes('CATEGORY_IN_USE'));
+    check('stylesheet includes admin category management styles',
+      cssText.includes('.admin-category-thumb') && cssText.includes('.admin-category-preview') &&
+      cssText.includes('.admin-category-note'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -545,6 +582,104 @@ async function testI18n() {
     check('deleting a product removes it from favorites', r.status === 200 && r.data.items.length === 0 && r.data.count === 0);
     r = await admin.fetch('/api/admin/products/abc', { method: 'DELETE' });
     check('non-numeric admin product id is 404', r.status === 404, `got ${r.status}`);
+
+    // --- admin categories ---
+    const catAnon = new Jar();
+    r = await catAnon.fetch('/api/admin/categories');
+    check('anonymous admin categories rejected (401)', r.status === 401, `got ${r.status}`);
+    r = await user.fetch('/api/admin/categories');
+    check('non-admin admin categories rejected (403)', r.status === 403, `got ${r.status}`);
+    r = await admin.fetch('/api/admin/categories');
+    check('admin lists categories with visibility and product counts',
+      r.status === 200 && r.data.categories.length === 4 &&
+      r.data.categories[0].slug === 'embroidered' && r.data.categories[0].count === 4 &&
+      r.data.categories[0].showOnHome === true && r.data.categories[3].slug === 'wrap' &&
+      r.data.categories[3].showOnHome === false, JSON.stringify(r.data.categories));
+    const categoryBase = {
+      name_en: 'Evening Wear', name_ar: 'فساتين السهرة',
+      description_en: 'Special evening pieces', description_ar: 'قطع مميزة للمساء',
+      image: 'images/Category/category-1.jpeg', sort_order: 0, show_on_home: true,
+    };
+    r = await admin.fetch('/api/admin/categories', { method: 'POST', body: { ...categoryBase, name_ar: '' } });
+    check('category create requires both names', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/categories', { method: 'POST', body: { ...categoryBase, image: '../server.js' } });
+    check('category create rejects path traversal image', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/categories', { method: 'POST', body: { ...categoryBase, sort_order: -1 } });
+    check('category create rejects negative sort order', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/categories', { method: 'POST', body: { ...categoryBase, slug: 'manual-slug' } });
+    check('category create auto-generates an immutable slug',
+      r.status === 201 && r.data.category && r.data.category.id > 0 &&
+      r.data.category.slug === 'evening-wear' && r.data.category.category === 'evening-wear' &&
+      r.data.category.name_en === 'Evening Wear' && r.data.category.name_ar === 'فساتين السهرة' &&
+      r.data.category.description_en === 'Special evening pieces' &&
+      r.data.category.description_ar === 'قطع مميزة للمساء' &&
+      r.data.category.showOnHome === true && r.data.category.sortOrder === 0 &&
+      r.data.category.count === 0, JSON.stringify(r.data));
+    const categoryId = r.data.category.id;
+    r = await guest.fetch('/api/categories?lang=ar');
+    check('new category appears first on the public localized list',
+      r.data.categories[0].slug === 'evening-wear' && r.data.categories[0].name === 'فساتين السهرة' &&
+      r.data.categories[0].showOnHome === true && r.data.categories[0].sortOrder === 0,
+      JSON.stringify(r.data.categories[0]));
+    r = await admin.fetch('/api/admin/categories', { method: 'POST', body: { ...categoryBase, name_ar: 'سهرة ثانية' } });
+    check('duplicate English names get a unique slug suffix',
+      r.status === 201 && r.data.category.slug === 'evening-wear-2', JSON.stringify(r.data.category));
+    const duplicateCategoryId = r.data.category.id;
+    r = await admin.fetch(`/api/admin/categories/${duplicateCategoryId}`, { method: 'DELETE' });
+    check('unused duplicate category can be deleted', r.status === 200 && r.data.ok === true);
+    r = await admin.fetch(`/api/admin/categories/${categoryId}`, {
+      method: 'PUT',
+      body: {
+        name_en: 'Night Elegance', name_ar: 'أناقة الليل',
+        description_en: 'Updated evening pieces', description_ar: 'قطع مسائية محدثة',
+        image: 'images/Category/category-2.jpeg', sort_order: 9, show_on_home: false,
+        slug: 'tampered-slug',
+      },
+    });
+    check('category update keeps slug immutable and edits display fields',
+      r.status === 200 && r.data.category.slug === 'evening-wear' &&
+      r.data.category.name_en === 'Night Elegance' && r.data.category.name_ar === 'أناقة الليل' &&
+      r.data.category.description_en === 'Updated evening pieces' &&
+      r.data.category.description_ar === 'قطع مسائية محدثة' &&
+      r.data.category.image === 'images/Category/category-2.jpeg' &&
+      r.data.category.sortOrder === 9 && r.data.category.showOnHome === false,
+      JSON.stringify(r.data.category));
+    r = await admin.fetch('/api/admin/categories/9999', { method: 'PUT', body: { name_en: 'Missing' } });
+    check('updating a missing category is 404', r.status === 404);
+    r = await admin.fetch('/api/admin/categories/9999', { method: 'DELETE' });
+    check('deleting a missing category is 404', r.status === 404);
+    r = await admin.fetch('/api/admin/categories/abc', { method: 'PUT', body: { name_en: 'Missing' } });
+    check('non-numeric category id is 404', r.status === 404);
+    r = await admin.fetch('/api/admin/products', {
+      method: 'POST',
+      body: { name_en: 'Orphan Abaya', name_ar: 'عباية', description_en: '', description_ar: '',
+        price: 1000, category: 'does-not-exist', image: 'images/Products/prod1.jpg', stock: 1 },
+    });
+    check('product create rejects an unknown category', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/products', {
+      method: 'POST',
+      body: { name_en: 'Evening Abaya', name_ar: 'عباية المساء', description_en: '', description_ar: '',
+        price: 20000, category: 'evening-wear', image: 'images/Products/prod1.jpg', stock: 2 },
+    });
+    check('product create accepts an admin-created category',
+      r.status === 201 && r.data.product.category === 'evening-wear' &&
+      r.data.product.categoryName === 'Night Elegance', JSON.stringify(r.data));
+    const categoryProductId = r.data.product.id;
+    r = await guest.fetch(`/api/products/${categoryProductId}?lang=ar`);
+    check('product in new category returns localized category name',
+      r.status === 200 && r.data.product.category === 'evening-wear' && r.data.product.categoryName === 'أناقة الليل',
+      JSON.stringify(r.data.product));
+    r = await admin.fetch(`/api/admin/categories/${categoryId}`, { method: 'DELETE' });
+    check('deleting a category in use is blocked with CATEGORY_IN_USE',
+      r.status === 409 && r.data.code === 'CATEGORY_IN_USE', JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/products/${categoryProductId}`, { method: 'DELETE' });
+    check('category test product deleted', r.status === 200 && r.data.ok === true);
+    r = await admin.fetch(`/api/admin/categories/${categoryId}`, { method: 'DELETE' });
+    check('category can be deleted after its products are gone', r.status === 200 && r.data.ok === true);
+    r = await guest.fetch('/api/categories');
+    check('deleted category is removed from the public list',
+      r.status === 200 && r.data.categories.length === 4 &&
+      !r.data.categories.some((c) => c.slug.indexOf('evening-wear') === 0), JSON.stringify(r.data.categories));
 
     // --- product comments & reports ---
     const cAnon = new Jar();

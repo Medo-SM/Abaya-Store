@@ -1,8 +1,8 @@
 # Abaya Store
 
 A bilingual (English / Arabic with RTL) abaya shop with a cash-on-delivery
-checkout, WhatsApp order handoff, customer accounts, product comments with
-customer reports, and a built-in admin panel.
+checkout, WhatsApp order handoff, customer accounts, admin-managed categories,
+product comments with customer reports, and a built-in admin panel.
 
 The storefront is plain HTML/CSS/JavaScript. The backend is Node.js + Express
 with a single SQLite database, so there is no build step and no separate
@@ -27,6 +27,8 @@ Open **http://127.0.0.1:3000**.
 On first run the server creates `data/shop.db` and seeds:
 
 - the 8-product catalogue from `data/products.json`
+- the default categories (`Embroidered`, `Classic`, `Belted` shown on the home
+  page; `Wrap` hidden)
 - the first admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
 - the shop settings (`shop_name`, `whatsapp_number`)
 
@@ -194,7 +196,8 @@ A signed-out visitor is redirected to the account page.
 - Every product needs an English name, Arabic name, positive YER price and an
   image. Description, compare-at price, stock, category and the
   `Featured` / `Latest` flags are optional or have defaults.
-- Categories are `classic`, `embroidered`, `belted` and `wrap`.
+- The category dropdown is populated from **Admin → Categories**; add a
+  category there before assigning products to it.
 - `Featured` products appear on the home page’s featured row.
 - `Latest` products appear on the home page’s latest row.
 - Set a **compare-at price** higher than the price to show a sale price.
@@ -205,6 +208,20 @@ A signed-out visitor is redirected to the account page.
   per file, JPG / PNG / GIF / WebP. The server checks the real file contents,
   not just the file extension.
 - Stock `0` shows as out of stock; low stock is highlighted in the table.
+
+### Categories tab
+
+- **Add Category** / **Edit** creates or updates a category with English and
+  Arabic names (required), English and Arabic descriptions, an image, sort
+  order and the **Show on homepage** toggle.
+- Category images accept a pasted `images/...` path or an upload using the same
+  size and file-type checks as product images.
+- **Show on homepage** and **Sort order** control the home page category grid;
+  the catalogue page lists all categories for filtering.
+- Slugs are generated from the English name on creation and never change, so
+  existing product links stay stable after renames.
+- **Delete** asks for confirmation and is blocked while any product still uses
+  the category; move or delete those products first.
 
 ### Orders tab
 
@@ -390,11 +407,12 @@ This deletes all orders, users and settings. Back up first.
 does **not** update an existing shop — use the admin panel for live changes.
 It is the reference for a fresh install or a reset.
 
-On startup, `db.js` also creates the `favorites`, `product_comments` and
+On startup, `db.js` also creates the `categories`, `favorites`, `product_comments` and
 `comment_reports` tables if they are missing, removes legacy `rating` /
 `reviews` columns from existing product tables, and seeds missing homepage
 offer settings with the Goldina Hairpin defaults without overwriting existing
-values.
+values. Categories are seeded once per database using the `categories_seeded`
+setting marker, so admin edits or deletions are not restored on restart.
 
 ---
 
@@ -405,11 +423,11 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 269 checks covering the catalogue, auth, favorites, OAuth
-provider configuration, cart, checkout, order stock handling, WhatsApp
-confirmation gate, product comments and report moderation, admin CRUD,
-multi-photo uploads, homepage offer, settings and i18n symmetry, then removes
-the temporary database. It does not touch your production database.
+database, runs 298 checks covering the catalogue, categories and category CRUD,
+auth, favorites, OAuth provider configuration, cart, checkout, order stock
+handling, WhatsApp confirmation gate, product comments and report moderation,
+admin CRUD, multi-photo uploads, homepage offer, settings and i18n symmetry,
+then removes the temporary database. It does not touch your production database.
 
 Useful health check for monitoring:
 
@@ -429,6 +447,7 @@ curl http://127.0.0.1:3000/api/health
 | English / Arabic text | `js/i18n.js` — keep both dictionaries in sync |
 | Static page content | the relevant `.html` file (`about.html`, `contact.html`, etc.) |
 | Product catalogue | admin panel (or `data/products.json` for a fresh install) |
+| Product categories | admin panel → Categories |
 | Shop name / WhatsApp / contact email | admin panel → Settings |
 | Homepage offer | admin panel → Homepage Offer |
 | Customer comments | product page / admin panel → Comments |
@@ -585,7 +604,7 @@ js/checkout.js          Checkout form
 js/confirmation.js      Confirmation page
 js/account.js           Account and order history
 js/favorites.js         Saved favorites page
-js/admin.js             Admin products / orders / comments / homepage offer / settings
+js/admin.js             Admin products / categories / orders / comments / homepage offer / settings
 js/contact.js           Contact page WhatsApp and email links
 test/e2e.js             End-to-end test suite (`npm test`)
 deploy/                 systemd unit, env file, Nginx and Caddy examples

@@ -4502,6 +4502,51 @@ html[lang="ar"] .admin-images-label{
 .admin-actions-cell .btn + .btn{
     margin-inline-start: 6px;
 }
+.admin-category-thumb{
+    display: block;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 10px;
+    background: var(--color-blush);
+    outline: 1px solid rgb(0 0 0 / 0.08);
+    outline-offset: -1px;
+}
+.admin-category-preview-field{
+    margin-top: -4px;
+}
+.admin-category-preview{
+    display: block;
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: var(--color-blush);
+}
+.admin-category-preview[hidden]{
+    display: none;
+}
+.admin-category-note{
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: var(--color-paper);
+    color: var(--color-body);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+.admin-category-note code,
+.admin-category-slug{
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--color-blush);
+    color: var(--color-rose-deep);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
 .admin-orders{
     display: grid;
     gap: 16px;

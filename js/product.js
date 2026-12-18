@@ -66,7 +66,7 @@
         '<nav class="detail-breadcrumb" aria-label="' + Store.esc(I18N.t('breadcrumb_label')) + '">' +
           '<a href="product.html">' + I18N.t('nav_products') + '</a>' +
           ' <span class="crumb-sep" aria-hidden="true">/</span> ' +
-          '<a href="' + catHref + '">' + I18N.t('cat_' + p.category) + '</a>' +
+          '<a href="' + catHref + '">' + Store.esc(p.categoryName || p.category) + '</a>' +
         '</nav>' +
         '<h1>' + Store.esc(p.name) + '</h1>' +
         '<p class="detail-price">' + Store.priceHtml(p) + '</p>' +

@@ -96,6 +96,7 @@ Common status codes:
   "compareAt": 38000,
   "onSale": true,
   "category": "embroidered",
+  "categoryName": "Embroidered",
   "image": "images/Products/prod1.jpg",
   "images": ["images/Products/prod1.jpg"],
   "stock": 12,
@@ -108,6 +109,7 @@ Common status codes:
 ```
 
 - `name` and `description` are localized according to `lang`; `name_en`, `name_ar`, `description_en`, and `description_ar` are always present.
+- `category` is the category slug stored on the product. `categoryName` is the localized display name from the `categories` table, falling back to the slug if the category row no longer exists.
 - `compareAt` is `null` when no compare-at price exists.
 - `image` is the cover photo (first entry of `images`), used by product cards, cart and orders.
 - `images` is the ordered array of product photo paths (at least one entry; legacy single-image products return `[image]`).
@@ -353,20 +355,36 @@ Requires login (`401` signed out). Body:
 
 `GET /api/categories`
 
-Returns categories that currently have products, grouped from `products.category`, ordered alphabetically by slug:
+Public read endpoint. Supports `?lang=ar` or `X-Lang: ar`. Returns all admin-managed categories ordered by `sort_order` ascending, then `id` ascending. The homepage renders only categories with `showOnHome: true` (in that same order); the catalogue page lists every category.
 
 ```json
 {
   "categories": [
-    { "category": "belted", "count": 1 },
-    { "category": "classic", "count": 2 },
-    { "category": "embroidered", "count": 4 },
-    { "category": "wrap", "count": 1 }
+    {
+      "id": 1,
+      "slug": "embroidered",
+      "category": "embroidered",
+      "name": "Embroidered",
+      "name_en": "Embroidered",
+      "name_ar": "مطرّزة",
+      "description": "Hand-stitched detail",
+      "description_en": "Hand-stitched detail",
+      "description_ar": "تفاصيل مطرّزة يدوياً",
+      "image": "images/Category/category-1.jpeg",
+      "showOnHome": true,
+      "sortOrder": 1,
+      "count": 4
+    }
   ]
 }
 ```
 
-Current product creation accepts only these four category slugs: `classic`, `embroidered`, `belted`, `wrap`. This endpoint is read-only; category CRUD endpoints are not implemented yet.
+- `name` and `description` are localized according to `lang`; `name_en`, `name_ar`, `description_en`, and `description_ar` are always present.
+- `category` is an alias of `slug` for clients that used the old `category` field.
+- `showOnHome` controls homepage visibility; `sortOrder` controls display order.
+- `count` is the number of products currently assigned to the category slug.
+- A new database seeds `embroidered`, `classic`, and `belted` (shown on home) and `wrap` (hidden), with the default names, descriptions and category images. Existing databases are seeded once using a `categories_seeded` settings marker, so admin edits and deletions are not overwritten on restart.
+- Changing display fields never changes `slug`. Product creation/updates validate `category` against existing category slugs.
 
 ### Public settings
 
@@ -740,6 +758,54 @@ Success (`200`):
 
 `image` equals `images[0]` and is kept for single-file clients; upload multiple photos by appending repeated `image` fields to the same request.
 
+### Categories
+
+Admin category CRUD. List responses accept `?lang=ar` / `X-Lang: ar` for the localized `name` and `description`.
+
+#### `GET /api/admin/categories`
+
+Returns `{ "categories": [Category] }` using the same ordered, localized shape as `GET /api/categories`, including `count`.
+
+#### `POST /api/admin/categories`
+
+Body fields (snake_case):
+
+```json
+{
+  "name_en": "Evening Wear",
+  "name_ar": "فساتين السهرة",
+  "description_en": "Special evening pieces",
+  "description_ar": "قطع مميزة للمساء",
+  "image": "images/Category/category-1.jpeg",
+  "sort_order": 5,
+  "show_on_home": true
+}
+```
+
+Validation:
+
+- `name_en`, `name_ar`: trimmed, 2–120 characters required.
+- `description_en`, `description_ar`: optional, trimmed, max 2000 characters.
+- `image`: required; must be `images/...` path (no `..`) or an `http(s)://` URL (same rule as products). Upload category images with `POST /api/admin/upload`.
+- `sort_order`: integer `>= 0`; omitted/empty defaults to `0`.
+- `show_on_home`: truthy (`true`, `1`, `"1"`, `"true"`, `"on"`) shows on the homepage; anything else hides it.
+- `slug` is ignored if supplied. It is generated from `name_en` (lowercase ASCII letters/digits and hyphens, up to 60 characters, falling back to `category`) and made unique with `-2`, `-3`, ... suffixes when needed. Slugs are immutable after creation so product links never change.
+
+Success (`201`): `{ "category": Category }` (English display fields; `count` is `0`).
+
+#### `PUT /api/admin/categories/:id`
+
+- Accepts the same fields as create. Omitted fields are retained from the existing row; `slug` is never changed even if supplied in the body.
+- Returns `404 { "error": "Category not found" }` for invalid/non-numeric/missing IDs.
+- Validation failure returns `400 { "error": "..." }`.
+- Success (`200`): `{ "category": Category }`.
+
+#### `DELETE /api/admin/categories/:id`
+
+- Returns `404 { "error": "Category not found" }` when missing/non-numeric.
+- If any product still uses this category slug, returns `409 { "error": "...", "code": "CATEGORY_IN_USE" }` and deletes nothing. Reassign or delete those products first.
+- Success (`200`): `{ "ok": true }`.
+
 ### Products
 
 #### `POST /api/admin/products`
@@ -769,7 +835,7 @@ Validation:
 - `price`: positive integer.
 - `compare_at`: optional positive integer or `null`/empty.
 - `stock`: integer `>= 0`.
-- `category`: must be one of `classic`, `embroidered`, `belted`, `wrap`.
+- `category`: must be a slug that exists in the `categories` table (seeded slugs on a fresh database: `classic`, `embroidered`, `belted`, `wrap`; additional slugs are created through admin category CRUD). Invalid/unknown categories fail with `400`.
 - `image`: required; must be `images/...` path (no `..`) or an `http(s)://` URL. Becomes the cover photo.
 - `images`: optional ordered array of 1–8 image paths/URLs using the same rule as `image`. When provided it is authoritative and `image` is set to its first entry. If omitted, `image` is used as the full gallery on create, and as the new cover on update while keeping any additional existing photos.
 - Descriptions max 2000 characters.
@@ -1005,3 +1071,4 @@ If the backend is rebuilt, preserving these details avoids breaking the current 
 10. **Error shape:** return `{ "error": "..." }` and retain stable `code` values such as `WHATSAPP_NOT_SENT`, `COMMENT_EXISTS`, and `ALREADY_REPORTED`.
 11. **Static path safety:** only serve `css/`, `js/`, and `images/`; never expose `data/`, `server.js`, or database files.
 12. **Comments and reports:** enforce sign-in for commenting/reporting, one active comment per customer per product (soft delete frees the slot), owner-only edit/delete, masked public author names, dynamic verified-purchase/size badges from non-cancelled orders, one report per customer per comment, hard admin removal resolving open reports, and report dismissal that preserves report history. Comment payloads must never include star ratings.
+13. **Categories:** preserve the `categories` table and `categories_seeded` marker, generated immutable slugs, ordered localized category responses with `showOnHome` and `count`, and the `409 { "code": "CATEGORY_IN_USE" }` guard when deleting a category with products.

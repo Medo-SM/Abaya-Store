@@ -52,6 +52,18 @@ CREATE TABLE IF NOT EXISTS products (
   sold INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  name_en TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  description_en TEXT NOT NULL DEFAULT '',
+  description_ar TEXT NOT NULL DEFAULT '',
+  image TEXT NOT NULL DEFAULT '',
+  show_on_home INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS cart_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_type TEXT NOT NULL,
@@ -129,6 +141,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 CREATE INDEX IF NOT EXISTS idx_cart_owner ON cart_items(owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_categories_order ON categories(sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id);
 `);
@@ -202,6 +215,45 @@ Object.keys(DEFAULT_OFFER).forEach((key) => {
   if (getSetting(key, null) === null) setSetting(key, DEFAULT_OFFER[key]);
 });
 
+// Seed the initial editable categories once. A settings marker keeps already
+// migrated databases from resurrecting categories an admin later deletes.
+const DEFAULT_CATEGORIES = [
+  {
+    slug: 'embroidered', name_en: 'Embroidered', name_ar: 'مطرّزة',
+    description_en: 'Hand-stitched detail', description_ar: 'تفاصيل مطرّزة يدوياً',
+    image: 'images/Category/category-1.jpeg', show_on_home: 1, sort_order: 1,
+  },
+  {
+    slug: 'classic', name_en: 'Classic', name_ar: 'كلاسيك',
+    description_en: 'Timeless black abayas', description_ar: 'عبايات سوداء خالدة',
+    image: 'images/Category/category-2.jpeg', show_on_home: 1, sort_order: 2,
+  },
+  {
+    slug: 'belted', name_en: 'Belted', name_ar: 'بحزام',
+    description_en: 'Softly cinched waist', description_ar: 'خصر محزوم بنعومة',
+    image: 'images/Category/category-3.jpeg', show_on_home: 1, sort_order: 3,
+  },
+  {
+    slug: 'wrap', name_en: 'Wrap', name_ar: 'ملفوفة',
+    description_en: 'Easy layered draping', description_ar: 'لفّ سهل متعدد الطبقات',
+    image: 'images/Category/category-1.jpeg', show_on_home: 0, sort_order: 4,
+  },
+];
+
+function seedCategories() {
+  if (getSetting('categories_seeded', null) === '1') return 0;
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO categories(slug,name_en,name_ar,description_en,description_ar,image,show_on_home,sort_order)
+    VALUES(@slug,@name_en,@name_ar,@description_en,@description_ar,@image,@show_on_home,@sort_order)
+  `);
+  const seed = db.transaction(() => {
+    DEFAULT_CATEGORIES.forEach((row) => insert.run(row));
+    setSetting('categories_seeded', '1');
+  });
+  seed();
+  return DEFAULT_CATEGORIES.length;
+}
+
 // Seed products from data/products.json when the table is empty
 function seedProducts() {
   const count = db.prepare('SELECT COUNT(*) AS c FROM products').get().c;
@@ -232,4 +284,7 @@ function seedAdmin() {
   return true;
 }
 
-module.exports = { db, getSetting, setSetting, seedProducts, seedAdmin, dbPath, DEFAULT_OFFER };
+module.exports = {
+  db, getSetting, setSetting, seedCategories, seedProducts, seedAdmin, dbPath,
+  DEFAULT_OFFER, DEFAULT_CATEGORIES,
+};
