@@ -822,11 +822,20 @@ app.delete('/api/favorites/:productId', requireAuth, (req, res) => {
   res.json({ favorited: false, count: favoriteCount(req.user.id) });
 });
 
+function orderView(row) {
+  if (!row) return row;
+  const { order_token_hash, ...order } = row;
+  return order;
+}
+function hashOrderToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
 app.get('/api/orders/mine', requireAuth, (req, res) => {
   const orders = db.prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
   const itemStmt = db.prepare('SELECT * FROM order_items WHERE order_id = ?');
   res.json({
-    orders: orders.map((o) => ({ ...o, items: itemStmt.all(o.id) })),
+    orders: orders.map((o) => ({ ...orderView(o), items: itemStmt.all(o.id) })),
   });
 });
 
@@ -869,6 +878,8 @@ app.post('/api/orders', (req, res) => {
   }
 
   const owner = cartOwner(req);
+  const orderToken = crypto.randomBytes(32).toString('hex');
+  const orderTokenHash = hashOrderToken(orderToken);
   let orderId;
   const create = db.transaction(() => {
     for (const item of cart.items) {
@@ -881,11 +892,11 @@ app.post('/api/orders', (req, res) => {
       }
     }
     const info = db.prepare(`
-      INSERT INTO orders(user_id,customer_name,phone,governorate,city,address,notes,subtotal,locale)
-      VALUES(?,?,?,?,?,?,?,?,?)
+      INSERT INTO orders(user_id,customer_name,phone,governorate,city,address,notes,subtotal,locale,order_token_hash)
+      VALUES(?,?,?,?,?,?,?,?,?,?)
     `).run(
       req.user ? req.user.id : null, name, phoneRaw, governorate, city, address, notes,
-      cart.subtotal, locale
+      cart.subtotal, locale, orderTokenHash
     );
     orderId = info.lastInsertRowid;
     const insItem = db.prepare(
@@ -905,53 +916,58 @@ app.post('/api/orders', (req, res) => {
     throw e;
   }
 
-  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+  const order = orderView(db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId));
   const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId);
   const fmt = (n) => Number(n).toLocaleString('en-US');
-  const gov = locale === 'ar' ? (GOVERNORATES_AR[governorate] || governorate) : governorate;
-  const curr = locale === 'ar' ? 'ر.ي.' : 'YER';
-  const lines = locale === 'ar'
-    ? [
-        `طلب جديد #${orderId} - متجر العبايات`,
-        `الاسم: ${name}`,
-        `الهاتف: ${phoneRaw}`,
-        `المحافظة: ${gov}`,
-        city ? `المدينة: ${city}` : null,
-        `العنوان: ${address}`,
-        notes ? `ملاحظات: ${notes}` : null,
-        '',
-        'المنتجات:',
-        ...items.map((i) => `- ${i.name_ar} (${i.size}) ×${i.quantity} = ${fmt(i.price * i.quantity)} ${curr}`),
-        '',
-        `المجموع الفرعي: ${fmt(cart.subtotal)} ${curr}`,
-        'رسوم التوصيل: يتم تأكيدها في هذه المحادثة',
-        'الدفع: عند الاستلام',
-      ].filter(Boolean)
-    : [
-        `New Order #${orderId} - Abaya Store`,
-        `Name: ${name}`,
-        `Phone: ${phoneRaw}`,
-        `Governorate: ${gov}`,
-        city ? `City: ${city}` : null,
-        `Address: ${address}`,
-        notes ? `Notes: ${notes}` : null,
-        '',
-        'Items:',
-        ...items.map((i) => `- ${i.name_en} (${i.size}) x${i.quantity} = ${fmt(i.price * i.quantity)} ${curr}`),
-        '',
-        `Subtotal: ${fmt(cart.subtotal)} ${curr}`,
-        'Delivery fee: to be confirmed in this chat',
-        'Payment: Cash on Delivery',
-      ].filter(Boolean);
+  // The shop's WhatsApp order notification is always Arabic, whichever
+  // language the customer used on the storefront.
+  const lines = [
+    `طلب جديد #${orderId} - متجر العبايات`,
+    `الاسم: ${name}`,
+    `الهاتف: ${phoneRaw}`,
+    `المحافظة: ${GOVERNORATES_AR[governorate] || governorate}`,
+    city ? `المدينة: ${city}` : null,
+    `العنوان: ${address}`,
+    notes ? `ملاحظات: ${notes}` : null,
+    '',
+    'المنتجات:',
+    ...items.map((i) => `- ${i.name_ar || i.name_en} (${i.size}) ×${i.quantity} = ${fmt(i.price * i.quantity)} ر.ي.`),
+    '',
+    `المجموع الفرعي: ${fmt(cart.subtotal)} ر.ي.`,
+    'رسوم التوصيل: يتم تأكيدها في هذه المحادثة',
+    'الدفع: عند الاستلام',
+  ].filter(Boolean);
 
   const whatsappNumber = (getSetting('whatsapp_number', '') || '').replace(/\D/g, '');
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
-  res.status(201).json({ order: { ...order, items }, whatsappUrl, whatsappNumber });
+  res.status(201).json({ order: { ...order, items }, whatsappUrl, whatsappNumber, whatsappToken: orderToken });
+});
+
+app.post('/api/orders/:id/whatsapp-sent', (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Order not found' });
+  const token = typeof req.body.token === 'string' ? req.body.token.trim() : '';
+  if (!token) return res.status(400).json({ error: 'Order token is required' });
+  const existing = db.prepare('SELECT id, order_token_hash, whatsapp_sent_at FROM orders WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Order not found' });
+  const expected = existing.order_token_hash || '';
+  const actual = hashOrderToken(token);
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(actual, 'hex');
+  if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(403).json({ error: 'Invalid order token' });
+  }
+  if (!existing.whatsapp_sent_at) {
+    db.prepare("UPDATE orders SET whatsapp_sent_at = datetime('now') WHERE id = ? AND whatsapp_sent_at IS NULL").run(id);
+  }
+  const sentAt = db.prepare('SELECT whatsapp_sent_at FROM orders WHERE id = ?').get(id).whatsapp_sent_at;
+  res.json({ ok: true, whatsapp_sent_at: sentAt });
 });
 
 // --- admin ------------------------------------------------------------------
 const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+const WHATSAPP_REQUIRED_STATUSES = ['confirmed', 'shipped', 'delivered'];
 const uploadDir = path.join(__dirname, 'images', 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
 const IMAGE_TYPES = {
@@ -1067,7 +1083,7 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
     ? db.prepare(`SELECT * FROM orders ${where} ORDER BY id DESC`).all(req.query.status)
     : db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
   const itemStmt = db.prepare('SELECT * FROM order_items WHERE order_id = ?');
-  res.json({ orders: orders.map((o) => ({ ...o, items: itemStmt.all(o.id) })) });
+  res.json({ orders: orders.map((o) => ({ ...orderView(o), items: itemStmt.all(o.id) })) });
 });
 
 app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
@@ -1077,6 +1093,12 @@ app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
   if (!id) return res.status(404).json({ error: 'Order not found' });
   const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Order not found' });
+  if (WHATSAPP_REQUIRED_STATUSES.includes(status) && !existing.whatsapp_sent_at) {
+    return res.status(409).json({
+      error: 'WhatsApp message has not been marked as sent yet',
+      code: 'WHATSAPP_NOT_SENT',
+    });
+  }
   const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(id);
   const update = db.transaction(() => {
     if (existing.status !== 'cancelled' && status === 'cancelled') {
@@ -1104,7 +1126,18 @@ app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
     if (e.code === 'OUT_OF_STOCK') return res.status(409).json({ error: e.message });
     throw e;
   }
-  res.json({ order: db.prepare('SELECT * FROM orders WHERE id = ?').get(id) });
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) });
+});
+
+app.post('/api/admin/orders/:id/whatsapp-sent', requireAdmin, (req, res) => {
+  const id = intId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'Order not found' });
+  const existing = db.prepare('SELECT id, whatsapp_sent_at FROM orders WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Order not found' });
+  if (!existing.whatsapp_sent_at) {
+    db.prepare("UPDATE orders SET whatsapp_sent_at = datetime('now') WHERE id = ? AND whatsapp_sent_at IS NULL").run(id);
+  }
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) });
 });
 
 app.get('/api/admin/settings', requireAdmin, (req, res) => {

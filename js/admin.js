@@ -1,6 +1,7 @@
 // Admin panel: products CRUD, orders with status, homepage offer, settings.
 (function () {
   var STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+  var WA_LOCKED = ['confirmed', 'shipped', 'delivered'];
   var CATS = ['classic', 'embroidered', 'belted', 'wrap'];
   var TABS = ['products', 'orders', 'offer', 'settings'];
   var root = null;
@@ -264,9 +265,19 @@
               '<span class="admin-item-price">' + I18N.formatPrice(i.price * i.quantity) + '</span>' +
             '</li>';
           }).join('');
+          var waSent = !!o.whatsapp_sent_at;
           var opts = STATUSES.map(function (s) {
-            return '<option value="' + s + '"' + (s === o.status ? ' selected' : '') + '>' + I18N.t('status_' + s) + '</option>';
+            var locked = !waSent && WA_LOCKED.indexOf(s) >= 0 && s !== o.status;
+            return '<option value="' + s + '"' + (s === o.status ? ' selected' : '') +
+              (locked ? ' disabled' : '') + '>' + I18N.t('status_' + s) + '</option>';
           }).join('');
+          var waBlock = '<div class="admin-order-wa' + (waSent ? ' is-sent' : '') + '">' +
+            '<span class="admin-wa-pill">' + I18N.t(waSent ? 'admin_wa_sent' : 'admin_wa_not_sent') + '</span>' +
+            (waSent
+              ? '<span class="admin-wa-date">' + Store.esc(fmtDate(o.whatsapp_sent_at)) + '</span>'
+              : '<button type="button" class="btn btn-secondary admin-wa-mark" data-id="' + o.id + '">' + I18N.t('admin_wa_mark_sent') + '</button>') +
+            (!waSent ? '<p class="admin-wa-hint" id="wa-hint-' + o.id + '">' + I18N.t('admin_wa_locked_hint') + '</p>' : '') +
+            '</div>';
           return '<article class="admin-order" data-order-id="' + o.id + '">' +
             '<div class="admin-order-head">' +
               '<div class="admin-order-title"><strong>#' + o.id + '</strong>' + statusPill(o.status) + '</div>' +
@@ -284,10 +295,12 @@
             '</div>' +
             (o.notes ? '<p class="admin-order-notes"><strong>' + I18N.t('admin_notes') + ':</strong> ' + Store.esc(o.notes) + '</p>' : '') +
             '<ul class="admin-order-items">' + items + '</ul>' +
+            waBlock +
             '<div class="admin-order-foot">' +
               '<div class="admin-order-total"><span>' + I18N.t('admin_total') + '</span><strong>' + I18N.formatPrice(o.subtotal) + '</strong></div>' +
               '<label class="admin-status-control">' + I18N.t('admin_status') +
-                ' <select class="order-status-select" data-id="' + o.id + '">' + opts + '</select>' +
+                ' <select class="order-status-select" data-id="' + o.id + '"' +
+                (waSent ? '' : ' aria-describedby="wa-hint-' + o.id + '"') + '>' + opts + '</select>' +
               '</label>' +
             '</div>' +
           '</article>';
@@ -319,8 +332,24 @@
             })
             .catch(function (e) {
               sel.disabled = false;
-              msg(e.message);
+              msg(e.code === 'WHATSAPP_NOT_SENT' ? I18N.t('admin_wa_locked_hint') : e.message);
               loadOrders();
+            });
+        });
+      });
+      box.querySelectorAll('.admin-wa-mark').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          btn.setAttribute('aria-busy', 'true');
+          Store.api('/api/admin/orders/' + btn.getAttribute('data-id') + '/whatsapp-sent', { method: 'POST' })
+            .then(function () {
+              msg(I18N.t('admin_wa_marked'), true);
+              loadOrders();
+            })
+            .catch(function (e) {
+              btn.disabled = false;
+              btn.removeAttribute('aria-busy');
+              msg(e.message);
             });
         });
       });

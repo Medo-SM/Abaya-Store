@@ -126,9 +126,13 @@ configured, email/password sign-in remains the only option.
 2. Choose a size and quantity, then add it to the cart.
 3. Open the cart and continue to checkout.
 4. Fill in the delivery details and place the order.
-5. The order is stored in the database and a WhatsApp message is prepared for
-   the shop. The customer sends it to confirm the order and arrange delivery.
-6. Delivery fee is agreed in that WhatsApp conversation; it is **not** added
+5. The order is stored in the database and an **Arabic** WhatsApp message is
+   prepared for the shop, whichever language was used on the site.
+6. The customer opens the WhatsApp link, sends the message, then taps
+   **“I've sent the message on WhatsApp”** on the confirmation page. Opening
+   WhatsApp alone does not mark it sent.
+7. The shop confirms the order once the WhatsApp message has been marked sent.
+   Delivery fee is agreed in that WhatsApp conversation; it is **not** added
    in the cart. Payment is cash on delivery.
 
 Carts work for guests and signed-in customers. A guest cart is merged into the
@@ -184,7 +188,8 @@ A signed-out visitor is redirected to the account page.
 ### Orders tab
 
 Orders are newest first. Each card shows the customer, phone, delivery address,
-notes, items and total. Use the status dropdown to move an order through:
+notes, items, total and whether the WhatsApp message has been marked as sent.
+Use the status dropdown to move an order through:
 
 | Status | Meaning |
 |---|---|
@@ -193,6 +198,14 @@ notes, items and total. Use the status dropdown to move an order through:
 | `Shipped` | Handed to delivery |
 | `Delivered` | Completed |
 | `Cancelled` | Cancelled |
+
+**WhatsApp confirmation gate:** an order cannot be changed to `Confirmed`,
+`Shipped` or `Delivered` until its WhatsApp message is marked as sent. The
+confirmation page records this when the customer taps **“I've sent the message
+on WhatsApp”**. If the customer sent the message without tapping the button,
+an admin can use **Mark WhatsApp message as sent** on the order card. The
+action is idempotent and does not change the status by itself. `New` and
+`Cancelled` remain available while the message is unmarked.
 
 **Stock behaviour:** placing an order deducts stock and increases `sold`.
 Changing an order to `Cancelled` returns the items to stock. Reopening a
@@ -244,7 +257,9 @@ gets a real address.
 ### Every day
 
 - Open **Admin → Orders** and check new orders.
-- Confirm each order with the customer on WhatsApp, then update its status.
+- Send the Arabic WhatsApp details and confirm each order with the customer on
+  WhatsApp, then update its status. Use **Mark WhatsApp message as sent** if a
+  customer sent the message without tapping the confirmation button.
 - Check stock for products that are running low.
 
 ### Every week
@@ -286,6 +301,11 @@ Everything persistent lives in two places:
 
 `data/shop.db` uses SQLite WAL mode, so `shop.db-wal` and `shop.db-shm` may also
 exist while the server is running.
+
+On startup, `db.js` upgrades older databases in place: it adds the
+`orders.whatsapp_sent_at` and `orders.order_token_hash` columns if missing and
+backfills confirmed, shipped or delivered orders with their `created_at` time
+as the WhatsApp sent timestamp so existing orders remain editable.
 
 ### Backup
 
@@ -346,10 +366,11 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 169 checks covering the catalogue, auth, favorites, OAuth
-provider configuration, cart, checkout, order stock handling, admin CRUD,
-homepage offer, uploads, settings and i18n symmetry, then removes the temporary
-database. It does not touch your production database.
+database, runs 191 checks covering the catalogue, auth, favorites, OAuth
+provider configuration, cart, checkout, order stock handling, WhatsApp
+confirmation gate, admin CRUD, homepage offer, uploads, settings and i18n
+symmetry, then removes the temporary database. It does not touch your
+production database.
 
 Useful health check for monitoring:
 

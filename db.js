@@ -85,7 +85,9 @@ CREATE TABLE IF NOT EXISTS orders (
   subtotal INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'new',
   locale TEXT NOT NULL DEFAULT 'en',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  whatsapp_sent_at TEXT,
+  order_token_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -109,6 +111,18 @@ CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id);
   ['rating', 'reviews'].forEach((col) => {
     if (cols.includes(col)) db.exec(`ALTER TABLE products DROP COLUMN ${col}`);
   });
+})();
+
+// Track WhatsApp confirmation before an order can be confirmed or fulfilled.
+(function migrateOrderWhatsapp() {
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+  if (!cols.includes('whatsapp_sent_at')) db.exec('ALTER TABLE orders ADD COLUMN whatsapp_sent_at TEXT');
+  if (!cols.includes('order_token_hash')) db.exec('ALTER TABLE orders ADD COLUMN order_token_hash TEXT');
+  // Orders already confirmed or fulfilled before this feature remain editable.
+  db.prepare(`
+    UPDATE orders SET whatsapp_sent_at = COALESCE(created_at, datetime('now'))
+    WHERE whatsapp_sent_at IS NULL AND status IN ('confirmed','shipped','delivered')
+  `).run();
 })();
 
 function getSetting(key, fallback) {

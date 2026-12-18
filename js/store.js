@@ -22,6 +22,7 @@ window.Store = (function () {
         if (!res.ok) {
           var err = new Error(data.error || ('HTTP ' + res.status));
           err.status = res.status;
+          if (data.code) err.code = data.code;
           throw err;
         }
         return data;

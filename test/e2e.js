@@ -196,6 +196,18 @@ async function testI18n() {
       home.includes('id="home-offer"') && home.includes('id="offer-image"') && !/data-i18n(?:-[a-z]+)?="offer_/.test(home));
     check('stylesheet includes admin offer editor and preview styles',
       cssText.includes('.admin-offer-layout') && cssText.includes('.offer-preview-card'));
+    const confirmationHtml = pagesHtml['/confirmation.html'];
+    const confirmationJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'confirmation.js'), 'utf8');
+    const adminJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'admin.js'), 'utf8');
+    check('confirmation page uses order-received wording and confirms WhatsApp through a token',
+      confirmationHtml.includes('Order Received') && confirmationJs.includes('confirmation-wa-confirm') &&
+      confirmationJs.includes('whatsappToken') && confirmationJs.includes('/whatsapp-sent'));
+    check('admin order UI includes WhatsApp sent lock and recovery action',
+      adminJs.includes('admin-order-wa') && adminJs.includes('admin-wa-mark') &&
+      adminJs.includes('WA_LOCKED') && adminJs.includes('/whatsapp-sent'));
+    check('stylesheet styles WhatsApp confirmation and admin lock states',
+      cssText.includes('.confirmation-wa-status') && cssText.includes('.admin-order-wa') &&
+      cssText.includes('.admin-wa-hint'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -325,7 +337,19 @@ async function testI18n() {
     });
     check('order placed with server-side subtotal 68,000', r.status === 201 && r.data.order.subtotal === 68000, JSON.stringify(r.data));
     const firstOrderId = r.data.order.id;
+    const guestOrderToken = r.data.whatsappToken;
     check('WhatsApp URL contains order', r.data.whatsappUrl && r.data.whatsappUrl.includes('wa.me/') && decodeURIComponent(r.data.whatsappUrl).includes(`#${firstOrderId}`));
+    check('order response includes a private WhatsApp token but never its hash',
+      typeof guestOrderToken === 'string' && /^[0-9a-f]{64}$/.test(guestOrderToken) &&
+      !('order_token_hash' in r.data.order) && r.data.order.whatsapp_sent_at === null,
+      JSON.stringify(r.data.order));
+    const englishWaDecoded = decodeURIComponent(r.data.whatsappUrl);
+    check('English order WhatsApp message is sent in Arabic with Arabic labels',
+      englishWaDecoded.includes(`طلب جديد #${firstOrderId}`) &&
+      englishWaDecoded.includes('المحافظة: عدن') &&
+      englishWaDecoded.includes('ر.ي.') &&
+      englishWaDecoded.includes('الدفع: عند الاستلام') &&
+      !englishWaDecoded.includes('New Order'), englishWaDecoded);
     const after = (await guest.fetch('/api/products/1')).data.product.stock;
     check('stock decremented by order', after === before - 2, `${before} -> ${after}`);
     const afterSold = (await guest.fetch('/api/products/1')).data.product.sold;
@@ -345,14 +369,46 @@ async function testI18n() {
     r = await admin.fetch('/api/auth/login', { method: 'POST', body: { email: 'admin@abayastore.local', password: 'testadmin123' } });
     check('admin login works', r.status === 200 && r.data.user.role === 'admin');
     r = await admin.fetch('/api/admin/orders');
-    check('admin sees the order', r.data.orders && r.data.orders.length === 1 && r.data.orders[0].subtotal === 68000);
+    check('admin sees the order without the order token hash',
+      r.data.orders && r.data.orders.length === 1 && r.data.orders[0].subtotal === 68000 &&
+      !('order_token_hash' in r.data.orders[0]) && r.data.orders[0].whatsapp_sent_at === null,
+      JSON.stringify(r.data.orders && r.data.orders[0]));
     const orderId = r.data.orders[0].id;
     r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'bogus' } });
     check('invalid order status rejected', r.status === 400);
     r = await admin.fetch('/api/admin/orders/9999', { method: 'PATCH', body: { status: 'confirmed' } });
     check('updating missing order is 404', r.status === 404);
     r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'confirmed' } });
-    check('admin updates order status', r.data.order && r.data.order.status === 'confirmed');
+    check('admin cannot confirm before WhatsApp message is marked sent',
+      r.status === 409 && r.data.code === 'WHATSAPP_NOT_SENT', JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'shipped' } });
+    check('admin cannot ship before WhatsApp message is marked sent', r.status === 409, JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'delivered' } });
+    check('admin cannot deliver before WhatsApp message is marked sent', r.status === 409, JSON.stringify(r.data));
+
+    // customer marks the WhatsApp message as sent with the order token
+    r = await guest.fetch(`/api/orders/${orderId}/whatsapp-sent`, { method: 'POST', body: {} });
+    check('WhatsApp confirmation requires an order token', r.status === 400, JSON.stringify(r.data));
+    r = await guest.fetch(`/api/orders/${orderId}/whatsapp-sent`, { method: 'POST', body: { token: '0'.repeat(64) } });
+    check('WhatsApp confirmation rejects a wrong order token', r.status === 403, JSON.stringify(r.data));
+    r = await guest.fetch('/api/orders/abc/whatsapp-sent', { method: 'POST', body: { token: guestOrderToken } });
+    check('non-numeric order id rejected on WhatsApp confirmation', r.status === 404, `got ${r.status}`);
+    r = await guest.fetch('/api/orders/9999/whatsapp-sent', { method: 'POST', body: { token: guestOrderToken } });
+    check('unknown order rejected on WhatsApp confirmation', r.status === 404, `got ${r.status}`);
+    r = await guest.fetch(`/api/orders/${orderId}/whatsapp-sent`, { method: 'POST', body: { token: guestOrderToken } });
+    const waSentAt = r.data.whatsapp_sent_at;
+    check('customer marks WhatsApp message as sent', r.status === 200 && r.data.ok === true &&
+      typeof waSentAt === 'string' && waSentAt.length > 0, JSON.stringify(r.data));
+    r = await guest.fetch(`/api/orders/${orderId}/whatsapp-sent`, { method: 'POST', body: { token: guestOrderToken } });
+    check('marking WhatsApp message as sent is idempotent',
+      r.status === 200 && r.data.whatsapp_sent_at === waSentAt, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/orders');
+    check('admin sees WhatsApp sent timestamp and still no token hash',
+      r.data.orders[0].whatsapp_sent_at === waSentAt && !('order_token_hash' in r.data.orders[0]),
+      JSON.stringify(r.data.orders[0]));
+    r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'confirmed' } });
+    check('admin updates order status after WhatsApp message is marked sent',
+      r.data.order && r.data.order.status === 'confirmed' && !('order_token_hash' in r.data.order), JSON.stringify(r.data));
 
     // cancellation restores stock/sold, un-cancelling deducts them again
     r = await admin.fetch(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: { status: 'cancelled' } });
@@ -375,6 +431,9 @@ async function testI18n() {
     });
     check('Arabic order placed', r.status === 201 && r.data.order.locale === 'ar' && r.data.order.subtotal === 25000, JSON.stringify(r.data));
     const arabicOrderId = r.data.order.id;
+    check('Arabic order also returns a WhatsApp token without its hash',
+      typeof r.data.whatsappToken === 'string' && /^[0-9a-f]{64}$/.test(r.data.whatsappToken) &&
+      !('order_token_hash' in r.data.order), JSON.stringify(r.data.order));
     const waDecoded = decodeURIComponent(r.data.whatsappUrl);
     check('Arabic WhatsApp message uses Arabic governorate and currency',
       waDecoded.includes('مدينة صنعاء') && waDecoded.includes('ر.ي.') && waDecoded.includes('طلب جديد'), waDecoded);
@@ -383,7 +442,31 @@ async function testI18n() {
     r = await admin.fetch('/api/admin/orders?status=delivered');
     check('filtering by a status with no orders returns empty', r.data.orders.length === 0);
     r = await user.fetch('/api/orders/mine');
-    check('user order history returns the Arabic order', r.data.orders.length === 1 && r.data.orders[0].id === arabicOrderId);
+    check('user order history returns the Arabic order without token hash',
+      r.data.orders.length === 1 && r.data.orders[0].id === arabicOrderId &&
+      !('order_token_hash' in r.data.orders[0]) && r.data.orders[0].whatsapp_sent_at === null,
+      JSON.stringify(r.data.orders[0]));
+
+    // admin recovery: mark the WhatsApp message as sent manually
+    const anonMark = new Jar();
+    r = await anonMark.fetch(`/api/admin/orders/${arabicOrderId}/whatsapp-sent`, { method: 'POST', body: {} });
+    check('anonymous admin WhatsApp mark rejected (401)', r.status === 401, `got ${r.status}`);
+    r = await user.fetch(`/api/admin/orders/${arabicOrderId}/whatsapp-sent`, { method: 'POST', body: {} });
+    check('non-admin admin WhatsApp mark rejected (403)', r.status === 403);
+    r = await admin.fetch('/api/admin/orders/9999/whatsapp-sent', { method: 'POST', body: {} });
+    check('marking WhatsApp sent for missing order is 404', r.status === 404);
+    r = await admin.fetch(`/api/admin/orders/${arabicOrderId}/whatsapp-sent`, { method: 'POST', body: {} });
+    const adminWaSentAt = r.data.order && r.data.order.whatsapp_sent_at;
+    check('admin marks WhatsApp message as sent without changing status',
+      r.status === 200 && typeof adminWaSentAt === 'string' && adminWaSentAt.length > 0 &&
+      r.data.order.status === 'new' && !('order_token_hash' in r.data.order), JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/orders/${arabicOrderId}/whatsapp-sent`, { method: 'POST', body: {} });
+    check('admin WhatsApp mark is idempotent',
+      r.status === 200 && r.data.order && r.data.order.whatsapp_sent_at === adminWaSentAt, JSON.stringify(r.data));
+    r = await admin.fetch(`/api/admin/orders/${arabicOrderId}`, { method: 'PATCH', body: { status: 'confirmed' } });
+    check('admin confirms an order after marking WhatsApp sent',
+      r.status === 200 && r.data.order && r.data.order.status === 'confirmed' &&
+      !('order_token_hash' in r.data.order), JSON.stringify(r.data));
 
     // admin product CRUD
     const newProduct = {

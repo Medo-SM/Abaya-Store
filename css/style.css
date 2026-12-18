@@ -3451,6 +3451,41 @@ html[lang="ar"] .confirmation-box h1{
 .confirmation-actions .btn{
     margin: 0;
 }
+.confirmation-wa-status{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: #e6f0e7;
+    color: #2f5a39;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.55;
+}
+.confirmation-wa-status--muted{
+    background: var(--color-blush);
+    color: var(--color-body);
+    font-weight: 500;
+}
+.confirmation-wa-status:focus,
+.confirmation-wa-error:focus{
+    outline: none;
+}
+.confirmation-wa-status:focus-visible,
+.confirmation-wa-error:focus-visible{
+    box-shadow: 0 0 0 3px rgba(172, 96, 96, 0.28);
+}
+.confirmation-wa-error{
+    max-width: 46ch;
+    margin: 12px auto 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: #fbeeee;
+    text-align: center;
+}
 
 /* ----------------- account ----------------- */
 .account-page{
@@ -4516,6 +4551,49 @@ html[lang="ar"] .admin-order-block h3{
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+.admin-order-wa{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: var(--color-blush);
+}
+.admin-order-wa.is-sent{
+    border-color: #d6e6d9;
+    background: #eef5ef;
+}
+.admin-wa-pill{
+    color: var(--color-rose-deep);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+.admin-order-wa.is-sent .admin-wa-pill{
+    color: #2f5a39;
+}
+.admin-wa-date{
+    color: var(--color-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.admin-order-wa .admin-wa-mark{
+    flex: 0 0 auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    font-size: 12.5px;
+}
+.admin-wa-hint{
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--color-body);
+    font-size: 12px;
+    line-height: 1.55;
+}
 .admin-order-foot{
     display: flex;
     flex-wrap: wrap;
@@ -4756,6 +4834,9 @@ html[lang="ar"] .admin-offer-preview-label{
     }
     .admin-order-meta{
         grid-template-columns: minmax(0, 1fr);
+    }
+    .admin-order-wa .admin-wa-mark{
+        width: 100%;
     }
 }
 @media (max-width: 560px){
