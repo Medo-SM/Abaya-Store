@@ -239,6 +239,7 @@ function localizeProduct(row, lang, favoriteIds) {
     onSale: !!row.compare_at && row.compare_at > row.price,
     category: row.category,
     image: row.image,
+    images: parseImages(row.images, row.image),
     stock: row.stock,
     sold: row.sold,
     featured: !!row.featured,
@@ -981,12 +982,31 @@ app.post('/api/orders/:id/whatsapp-sent', (req, res) => {
 const CATEGORIES = ['classic', 'embroidered', 'belted', 'wrap'];
 const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 const WHATSAPP_REQUIRED_STATUSES = ['confirmed', 'shipped', 'delivered'];
+const MAX_PRODUCT_IMAGES = 8;
 const IMAGE_TYPES = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/gif': 'gif',
   'image/webp': 'webp',
 };
+function isImagePath(value) {
+  return !!value && !value.includes('..') && /^(images\/[A-Za-z0-9_./-]+|https?:\/\/[^\s"'<>]+)$/.test(value);
+}
+function parseImages(raw, cover) {
+  let list = [];
+  if (Array.isArray(raw)) list = raw;
+  else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch (e) { /* fall back to the cover image */ }
+  }
+  const clean = list
+    .filter((v) => typeof v === 'string' && v.trim())
+    .map((v) => v.trim());
+  if (clean.length) return clean;
+  return cover ? [cover] : [];
+}
 function detectImageExt(buf) {
   if (!buf || buf.length < 4) return null;
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
@@ -998,7 +1018,7 @@ function detectImageExt(buf) {
 }
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 5 * 1024 * 1024, files: MAX_PRODUCT_IMAGES },
   fileFilter: (req, file, cb) => {
     if (IMAGE_TYPES[file.mimetype]) cb(null, true);
     else cb(new Error('Please upload a JPG, PNG, GIF or WebP image'));
@@ -1018,34 +1038,65 @@ function validateProduct(body, existing) {
   if (compareAt != null && (!Number.isInteger(compareAt) || compareAt <= 0)) return { error: 'Compare-at price must be a positive amount' };
   if (!Number.isInteger(stock) || stock < 0) return { error: 'Stock must be 0 or more' };
   if (!CATEGORIES.includes(p.category)) return { error: 'Invalid category' };
-  if (!image || image.includes('..') || !/^(images\/[A-Za-z0-9_./-]+|https?:\/\/[^\s"'<>]+)$/.test(image)) {
+
+  const hasImages = !!body && Object.prototype.hasOwnProperty.call(body, 'images');
+  const hasImage = !!body && Object.prototype.hasOwnProperty.call(body, 'image');
+  const previousImages = existing ? parseImages(existing.images, existing.image) : [];
+  let images;
+  if (hasImages) {
+    let list = body.images;
+    if (typeof list === 'string') {
+      try { list = JSON.parse(list); } catch (e) { list = null; }
+    }
+    if (!Array.isArray(list) || list.length === 0) return { error: 'At least one product image is required' };
+    if (list.length > MAX_PRODUCT_IMAGES) return { error: `A product can have at most ${MAX_PRODUCT_IMAGES} images` };
+    images = list.map((v) => cleanText(v, 500));
+    if (images.some((v) => !isImagePath(v))) return { error: 'A valid product image is required' };
+  } else if (hasImage) {
+    if (!isImagePath(image)) return { error: 'A valid product image is required' };
+    images = [image].concat(previousImages.slice(1).filter((v) => v !== image));
+  } else if (previousImages.length) {
+    images = previousImages;
+  } else if (isImagePath(image)) {
+    images = [image];
+  } else {
     return { error: 'A valid product image is required' };
   }
+
   return {
     value: {
       name_en, name_ar,
       description_en: cleanText(p.description_en, 2000),
       description_ar: cleanText(p.description_ar, 2000),
       price, compare_at: compareAt,
-      category: p.category, image, stock,
+      category: p.category, image: images[0], images: JSON.stringify(images), stock,
       featured: p.featured ? 1 : 0, latest: p.latest ? 1 : 0,
     },
   };
 }
 
-app.post('/api/admin/upload', requireAdmin, upload.single('image'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Please choose an image to upload' });
-  const actual = detectImageExt(req.file.buffer);
-  if (!actual || actual !== IMAGE_TYPES[req.file.mimetype]) {
-    return res.status(400).json({ error: 'Image content does not match a valid image file' });
+app.post('/api/admin/upload', requireAdmin, upload.array('image', MAX_PRODUCT_IMAGES), (req, res) => {
+  const files = req.files || [];
+  if (!files.length) return res.status(400).json({ error: 'Please choose at least one image to upload' });
+  const exts = [];
+  for (const file of files) {
+    const actual = detectImageExt(file.buffer);
+    if (!actual || actual !== IMAGE_TYPES[file.mimetype]) {
+      return res.status(400).json({ error: 'Image content does not match a valid image file' });
+    }
+    exts.push(actual);
   }
-  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${actual}`;
+  const images = [];
   try {
-    fs.writeFileSync(path.join(uploadDir, filename), req.file.buffer);
+    for (let i = 0; i < files.length; i++) {
+      const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${exts[i]}`;
+      fs.writeFileSync(path.join(uploadDir, filename), files[i].buffer);
+      images.push('images/uploads/' + filename);
+    }
   } catch (e) {
     return res.status(500).json({ error: 'Could not save the uploaded image' });
   }
-  res.json({ image: 'images/uploads/' + filename });
+  res.json({ image: images[0], images });
 });
 app.use('/api/admin', (err, req, res, next) => {
   if (err) return res.status(400).json({ error: err.message });
@@ -1056,8 +1107,8 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
   const { value, error } = validateProduct(req.body);
   if (error) return res.status(400).json({ error });
   const info = db.prepare(`
-    INSERT INTO products(name_en,name_ar,description_en,description_ar,price,compare_at,category,image,stock,featured,latest)
-    VALUES(@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@stock,@featured,@latest)
+    INSERT INTO products(name_en,name_ar,description_en,description_ar,price,compare_at,category,image,images,stock,featured,latest)
+    VALUES(@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@images,@stock,@featured,@latest)
   `).run(value);
   const row = db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ product: localizeProduct(row, 'en') });
@@ -1072,7 +1123,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
   if (error) return res.status(400).json({ error });
   db.prepare(`
     UPDATE products SET name_en=@name_en,name_ar=@name_ar,description_en=@description_en,description_ar=@description_ar,
-    price=@price,compare_at=@compare_at,category=@category,image=@image,stock=@stock,featured=@featured,latest=@latest
+    price=@price,compare_at=@compare_at,category=@category,image=@image,images=@images,stock=@stock,featured=@featured,latest=@latest
     WHERE id=@id
   `).run({ ...value, id: existing.id });
   const row = db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id);

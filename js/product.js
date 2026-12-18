@@ -1,11 +1,9 @@
 // Single product page: gallery, size/quantity, add to cart, related products.
 (function () {
   var current = null;
-  var GALLERY_EXTRA = ['images/beige.jpg', 'images/wavy_blue.jpeg', 'images/embroided_black.jpg'];
-
   function galleryFor(p) {
-    var extras = GALLERY_EXTRA.slice(p.id % 3).concat(GALLERY_EXTRA.slice(0, p.id % 3));
-    return [p.image].concat(extras.slice(0, 2));
+    if (Array.isArray(p.images) && p.images.length) return p.images;
+    return p.image ? [p.image] : [];
   }
 
   function render(data) {
@@ -13,10 +11,12 @@
     current = p;
     document.title = p.name + ' - Abaya Store';
     var gallery = galleryFor(p);
-    var thumbs = gallery.map(function (src, i) {
-      return '<button type="button" class="small-img-col" aria-label="' + Store.esc(I18N.t('view_photo', { n: i + 1 })) + '"' +
-        (i === 0 ? ' aria-current="true"' : '') + '><img src="' + Store.esc(src) + '" class="small-img" alt=""></button>';
-    }).join('');
+    var thumbs = gallery.length > 1
+      ? '<div class="small-img-row">' + gallery.map(function (src, i) {
+          return '<button type="button" class="small-img-col" aria-label="' + Store.esc(I18N.t('view_photo', { n: i + 1 })) + '"' +
+            (i === 0 ? ' aria-current="true"' : '') + '><img src="' + Store.esc(src) + '" class="small-img" alt=""></button>';
+        }).join('') + '</div>'
+      : '';
     var sizeOptions = p.sizes.map(function (s) {
       return '<option value="' + Store.esc(s) + '"' + (s === 'M' ? ' selected' : '') + '>' + Store.esc(s) + '</option>';
     }).join('');
@@ -30,7 +30,7 @@
         '<div class="product-main-media">' +
           '<img src="' + Store.esc(gallery[0]) + '" id="ProductImg" alt="' + Store.esc(p.name) + '">' +
         '</div>' +
-        '<div class="small-img-row">' + thumbs + '</div>' +
+        thumbs +
       '</div>' +
       '<div class="product-summary">' +
         '<nav class="detail-breadcrumb" aria-label="' + Store.esc(I18N.t('breadcrumb_label')) + '">' +

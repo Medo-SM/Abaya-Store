@@ -85,9 +85,41 @@
     return '<div class="form-field"><label for="' + id + '">' + I18N.t(labelKey) + '</label>' + control + '</div>';
   }
 
+  var MAX_PRODUCT_IMAGES = 8;
+
+  function productImages(p) {
+    if (Array.isArray(p.images) && p.images.length) return p.images.slice();
+    return p.image ? [p.image] : [];
+  }
+
+  function imageItemHtml(src, index) {
+    return '<div class="admin-image-item' + (index === 0 ? ' is-cover' : '') + '" data-src="' + Store.esc(src) + '">' +
+      '<img class="admin-image-preview" src="' + Store.esc(src) + '" alt="" width="72" height="90" loading="lazy" decoding="async">' +
+      '<div class="admin-image-meta">' +
+        (index === 0
+          ? '<span class="admin-image-cover">' + I18N.t('admin_cover_badge') + '</span>'
+          : '<button type="button" class="btn btn-small btn-secondary admin-image-cover-btn">' + I18N.t('admin_make_cover') + '</button>') +
+        '<button type="button" class="btn btn-small btn-danger admin-image-remove">' + I18N.t('admin_remove_image') + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function imageListHtml(images) {
+    if (!images.length) return '<p class="admin-images-empty">' + I18N.t('admin_no_images') + '</p>';
+    return images.map(imageItemHtml).join('');
+  }
+
+  function listImages(listEl) {
+    if (!listEl) return [];
+    return Array.prototype.map.call(listEl.querySelectorAll('.admin-image-item'), function (el) {
+      return el.getAttribute('data-src') || '';
+    }).filter(Boolean);
+  }
+
   function productForm(p) {
     p = p || {};
     var editing = !!p.id;
+    var initialImages = productImages(p);
     var catOpts = CATS.map(function (c) {
       return '<option value="' + c + '"' + (p.category === c ? ' selected' : '') + '>' + I18N.t('cat_' + c) + '</option>';
     }).join('');
@@ -111,8 +143,13 @@
         field('pf-category', 'admin_category_label', '<select id="pf-category" name="category">' + catOpts + '</select>') +
       '</div>' +
       '<div class="form-row">' +
-        field('pf-image', 'admin_image_url', '<input id="pf-image" name="image" required value="' + Store.esc(p.image || '') + '">') +
-        field('pf-upload', 'admin_upload_image', '<input id="pf-upload" type="file" accept="image/jpeg,image/png,image/gif,image/webp">') +
+        field('pf-image', 'admin_cover_image', '<input id="pf-image" name="image" required value="' + Store.esc(initialImages[0] || '') + '">') +
+        field('pf-upload', 'admin_upload_images', '<input id="pf-upload" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp">') +
+      '</div>' +
+      '<div class="form-field">' +
+        '<span class="admin-images-label" id="pf-images-label">' + I18N.t('admin_images_label') + '</span>' +
+        '<div class="admin-image-list" id="pf-image-list" role="group" aria-labelledby="pf-images-label">' + imageListHtml(initialImages) + '</div>' +
+        '<p class="admin-image-hint">' + I18N.t('admin_images_hint', { n: MAX_PRODUCT_IMAGES }) + '</p>' +
       '</div>' +
       '<div class="admin-checks">' +
         '<label class="check-label" for="pf-featured"><input id="pf-featured" type="checkbox" name="featured" ' + (p.featured ? 'checked' : '') + '><span>' + I18N.t('admin_featured_label') + '</span></label>' +
@@ -196,17 +233,60 @@
   function wireProductForm() {
     var cancel = document.getElementById('cancel-edit');
     if (cancel) cancel.addEventListener('click', function () { msg(''); loadProducts(); });
+    var cover = document.getElementById('pf-image');
+    var listEl = document.getElementById('pf-image-list');
     var upload = document.getElementById('pf-upload');
+
+    function renderImages(images) {
+      if (listEl) listEl.innerHTML = imageListHtml(images);
+      if (cover) cover.value = images[0] || '';
+    }
+
+    if (listEl) {
+      listEl.addEventListener('click', function (e) {
+        var target = e.target;
+        var item = target.closest ? target.closest('.admin-image-item') : null;
+        if (!item) return;
+        if (target.closest('.admin-image-remove')) {
+          var removeSrc = item.getAttribute('data-src');
+          renderImages(listImages(listEl).filter(function (src) { return src !== removeSrc; }));
+          msg('');
+        } else if (target.closest('.admin-image-cover-btn')) {
+          var coverSrc = item.getAttribute('data-src');
+          renderImages([coverSrc].concat(listImages(listEl).filter(function (src) { return src !== coverSrc; })));
+          msg('');
+        }
+      });
+    }
+    if (cover) cover.addEventListener('change', function () {
+      var value = cover.value.trim();
+      if (!value) {
+        if (listEl) renderImages(listImages(listEl));
+        return;
+      }
+      var others = listImages(listEl).filter(function (src) { return src !== value; });
+      if (listEl) listEl.innerHTML = imageListHtml([value].concat(others));
+      cover.value = value;
+    });
     if (upload) upload.addEventListener('change', function () {
-      if (!upload.files[0]) return;
+      var files = Array.prototype.slice.call(upload.files || []);
+      if (!files.length) return;
+      if (listImages(listEl).length + files.length > MAX_PRODUCT_IMAGES) {
+        msg(I18N.t('admin_images_max', { n: MAX_PRODUCT_IMAGES }));
+        upload.value = '';
+        return;
+      }
       var fd = new FormData();
-      fd.append('image', upload.files[0]);
+      files.forEach(function (file) { fd.append('image', file); });
       msg(I18N.t('admin_uploading'), true);
       fetch('/api/admin/upload', { method: 'POST', body: fd, credentials: 'same-origin' })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
-          if (res.ok && res.d.image) {
-            document.getElementById('pf-image').value = res.d.image;
+          var urls = Array.isArray(res.d.images) && res.d.images.length
+            ? res.d.images
+            : (res.d.image ? [res.d.image] : []);
+          if (res.ok && urls.length) {
+            renderImages(listImages(listEl).concat(urls));
             msg('');
           } else {
             msg(res.d.error || I18N.t('error_generic'));
@@ -223,6 +303,12 @@
       new FormData(form).forEach(function (v, k) { body[k] = v; });
       body.featured = !!form.querySelector('[name="featured"]').checked;
       body.latest = !!form.querySelector('[name="latest"]').checked;
+      var images = listImages(listEl);
+      var coverUrl = (body.image || '').trim();
+      if (coverUrl) {
+        images = [coverUrl].concat(images.filter(function (src) { return src !== coverUrl; }));
+      }
+      if (images.length) body.images = images;
       var id = body.id;
       delete body.id;
       var submit = form.querySelector('button[type="submit"]');

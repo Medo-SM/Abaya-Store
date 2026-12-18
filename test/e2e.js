@@ -486,6 +486,24 @@ async function testI18n() {
     check('product create validates required fields', r.status === 400);
     r = await admin.fetch('/api/admin/products', { method: 'POST', body: { ...newProduct, image: '../server.js' } });
     check('product create rejects path traversal image', r.status === 400);
+    r = await admin.fetch('/api/admin/products', { method: 'POST', body: { ...newProduct, images: ['images/Products/prod1.jpg', '../server.js'] } });
+    check('product create rejects path traversal in images', r.status === 400);
+    const tooManyImages = Array.from({ length: 9 }, (_, i) => `images/Products/prod${(i % 8) + 1}.jpg`);
+    r = await admin.fetch('/api/admin/products', { method: 'POST', body: { ...newProduct, images: tooManyImages } });
+    check('product create rejects more than 8 images', r.status === 400);
+    r = await admin.fetch('/api/admin/products', {
+      method: 'POST',
+      body: { ...newProduct, images: ['images/Products/prod1.jpg', 'images/Products/prod2.jpg'] },
+    });
+    check('product create stores multiple images',
+      r.status === 201 && Array.isArray(r.data.product.images) && r.data.product.images.length === 2 &&
+      r.data.product.image === 'images/Products/prod1.jpg', JSON.stringify(r.data));
+    const multiImageProductId = r.data.product.id;
+    r = await guest.fetch(`/api/products/${multiImageProductId}`);
+    check('public product returns the full image gallery',
+      r.status === 200 && Array.isArray(r.data.product.images) && r.data.product.images.length === 2);
+    r = await admin.fetch(`/api/admin/products/${multiImageProductId}`, { method: 'DELETE' });
+    check('admin deletes multi-image product', r.status === 200 && r.data.ok === true);
     r = await admin.fetch('/api/admin/products', { method: 'POST', body: newProduct });
     check('admin creates product', r.status === 201 && r.data.product && r.data.product.id > 8, JSON.stringify(r.data));
     const createdProductId = r.data.product.id;
@@ -501,6 +519,17 @@ async function testI18n() {
     check('admin updates product', r.status === 200 && r.data.product.price === 13000 && r.data.product.stock === 0);
     r = await guest.fetch(`/api/products/${createdProductId}`);
     check('product update reflected publicly', r.data.product.price === 13000 && r.data.product.stock === 0);
+    r = await admin.fetch(`/api/admin/products/${createdProductId}`, {
+      method: 'PUT',
+      body: { ...newProduct, price: 13000, stock: 0, images: ['images/Products/prod2.jpg', 'images/Products/prod3.jpg'] },
+    });
+    check('admin updates product photo gallery',
+      r.status === 200 && Array.isArray(r.data.product.images) && r.data.product.images.length === 2 &&
+      r.data.product.image === 'images/Products/prod2.jpg', JSON.stringify(r.data));
+    r = await guest.fetch(`/api/products/${createdProductId}`);
+    check('updated photo gallery is returned publicly',
+      Array.isArray(r.data.product.images) && r.data.product.images.length === 2 &&
+      r.data.product.image === 'images/Products/prod2.jpg');
     r = await admin.fetch(`/api/admin/products/${createdProductId}`, { method: 'DELETE' });
     check('admin deletes product', r.status === 200 && r.data.ok === true);
     r = await guest.fetch(`/api/products/${createdProductId}`);
@@ -520,6 +549,26 @@ async function testI18n() {
       !!uploadedImage && fs.existsSync(path.join(uploadDir, path.basename(uploadedImage))));
     const imgRes = await fetch(BASE + '/' + uploadedImage);
     check('uploaded image is served with image/png', imgRes.status === 200 && (imgRes.headers.get('content-type') || '').startsWith('image/png'));
+    check('single upload response also returns an images array',
+      Array.isArray(r.data.images) && r.data.images.length === 1 && r.data.images[0] === uploadedImage, JSON.stringify(r.data));
+
+    const fdMulti = new FormData();
+    fdMulti.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'one.png');
+    fdMulti.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'two.png');
+    r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdMulti });
+    check('admin uploads multiple images in one request',
+      r.status === 200 && Array.isArray(r.data.images) && r.data.images.length === 2 &&
+      r.data.images.every((p) => /^images\/uploads\/.+\.png$/.test(p)) &&
+      r.data.images[0] === r.data.image && r.data.images[0] !== r.data.images[1], JSON.stringify(r.data));
+    const uploadedImage2 = r.data.images[1];
+    check('all uploaded images are stored in the configured UPLOAD_DIR',
+      fs.existsSync(path.join(uploadDir, path.basename(uploadedImage2))));
+    const fdTooMany = new FormData();
+    for (let i = 0; i < 9; i++) {
+      fdTooMany.append('image', new Blob([TINY_PNG], { type: 'image/png' }), `many${i}.png`);
+    }
+    r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdTooMany });
+    check('upload rejects more than 8 files', r.status === 400, JSON.stringify(r.data));
     const fdSvg = new FormData();
     fdSvg.append('image', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: 'image/svg+xml' }), 'x.svg');
     r = await admin.fetch('/api/admin/upload', { method: 'POST', formData: fdSvg });

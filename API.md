@@ -97,6 +97,7 @@ Common status codes:
   "onSale": true,
   "category": "embroidered",
   "image": "images/Products/prod1.jpg",
+  "images": ["images/Products/prod1.jpg"],
   "stock": 12,
   "sold": 0,
   "featured": true,
@@ -108,6 +109,8 @@ Common status codes:
 
 - `name` and `description` are localized according to `lang`; `name_en`, `name_ar`, `description_en`, and `description_ar` are always present.
 - `compareAt` is `null` when no compare-at price exists.
+- `image` is the cover photo (first entry of `images`), used by product cards, cart and orders.
+- `images` is the ordered array of product photo paths (at least one entry; legacy single-image products return `[image]`).
 - `favorite` is `true` only when the signed-in customer has favorited the product.
 - Product sizes are currently fixed globally to `XS, S, M, L, XL`.
 
@@ -616,17 +619,25 @@ All routes below require an admin session (`401` if signed out, `403` if non-adm
 
 `POST /api/admin/upload`
 
-- `multipart/form-data` with a single file field named `image`.
-- Max file size: `5 MB`.
+- `multipart/form-data` with one or more file fields named `image` (up to 8 files per request).
+- Max file size: `5 MB` per file.
 - Allowed MIME types: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
-- Server also verifies magic bytes match the MIME type.
+- Server also verifies magic bytes match the MIME type for every file before saving any.
 - Errors return `400 { "error": "..." }`.
 
 Success (`200`):
 
 ```json
-{ "image": "images/uploads/1730000000000-abc123def456.png" }
+{
+  "image": "images/uploads/1730000000000-abc123def456.png",
+  "images": [
+    "images/uploads/1730000000000-abc123def456.png",
+    "images/uploads/1730000000000-def789abc012.png"
+  ]
+}
 ```
+
+`image` equals `images[0]` and is kept for single-file clients; upload multiple photos by appending repeated `image` fields to the same request.
 
 ### Products
 
@@ -644,6 +655,7 @@ Body fields (snake_case):
   "compare_at": 38000,
   "category": "classic",
   "image": "images/Products/prod1.jpg",
+  "images": ["images/Products/prod1.jpg", "images/Products/prod2.jpg"],
   "stock": 10,
   "featured": true,
   "latest": false
@@ -657,7 +669,8 @@ Validation:
 - `compare_at`: optional positive integer or `null`/empty.
 - `stock`: integer `>= 0`.
 - `category`: must be one of `classic`, `embroidered`, `belted`, `wrap`.
-- `image`: required; must be `images/...` path (no `..`) or an `http(s)://` URL.
+- `image`: required; must be `images/...` path (no `..`) or an `http(s)://` URL. Becomes the cover photo.
+- `images`: optional ordered array of 1–8 image paths/URLs using the same rule as `image`. When provided it is authoritative and `image` is set to its first entry. If omitted, `image` is used as the full gallery on create, and as the new cover on update while keeping any additional existing photos.
 - Descriptions max 2000 characters.
 - `featured`/`latest` are stored as `1`/`0` from truthy/falsy input.
 

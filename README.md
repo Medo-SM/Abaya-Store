@@ -184,10 +184,12 @@ A signed-out visitor is redirected to the account page.
 - `Featured` products appear on the home page’s featured row.
 - `Latest` products appear on the home page’s latest row.
 - Set a **compare-at price** higher than the price to show a sale price.
-- **Image**: paste an existing path such as `images/Products/prod1.jpg`, or
-  upload a file. Uploads are saved to `UPLOAD_DIR` (default `images/uploads/`) and limited to 5 MB,
-  JPG / PNG / GIF / WebP. The server checks the real file contents, not just
-  the file extension.
+- **Photos**: paste a cover image path such as `images/Products/prod1.jpg`, or
+  upload up to 8 photos at once. The first photo is the cover shown in listings
+  and product cards; use **Make cover** and **Remove** to reorder the gallery.
+  Uploads are saved to `UPLOAD_DIR` (default `images/uploads/`), limited to 5 MB
+  per file, JPG / PNG / GIF / WebP. The server checks the real file contents,
+  not just the file extension.
 - Stock `0` shows as out of stock; low stock is highlighted in the table.
 
 ### Orders tab
@@ -279,8 +281,9 @@ Changes are saved in the database and appear on the storefront immediately.
 
 ### When adding or changing products
 
-1. Prepare a photo, ideally portrait (4:5) and under 5 MB.
-2. Add or edit the product in the admin panel.
+1. Prepare one or more photos, ideally portrait (4:5) and under 5 MB each.
+2. Add or edit the product in the admin panel and upload the photos; the first
+   photo is the cover.
 3. Fill in both English and Arabic names and descriptions — the site shows one
    or the other depending on the visitor’s language.
 4. Set price and stock. Use a compare-at price only for a real discount.
@@ -372,10 +375,10 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 199 checks covering the catalogue, auth, favorites, OAuth
+database, runs 210 checks covering the catalogue, auth, favorites, OAuth
 provider configuration, cart, checkout, order stock handling, WhatsApp
-confirmation gate, admin CRUD, homepage offer, uploads, settings and i18n
-symmetry, then removes the temporary database. It does not touch your
+confirmation gate, admin CRUD, multi-photo uploads, homepage offer, settings
+and i18n symmetry, then removes the temporary database. It does not touch your
 production database.
 
 Useful health check for monitoring:

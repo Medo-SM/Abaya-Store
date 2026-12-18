@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS products (
   compare_at INTEGER,
   category TEXT NOT NULL DEFAULT 'classic',
   image TEXT NOT NULL,
+  images TEXT NOT NULL DEFAULT '[]',
   stock INTEGER NOT NULL DEFAULT 0,
   featured INTEGER NOT NULL DEFAULT 0,
   latest INTEGER NOT NULL DEFAULT 0,
@@ -113,6 +114,19 @@ CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id);
   });
 })();
 
+// Product photo galleries: `image` stays the cover/first photo for cards, cart
+// and orders, while `images` holds the full JSON array of photo paths.
+(function migrateProductImages() {
+  const cols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+  if (!cols.includes('images')) {
+    db.exec("ALTER TABLE products ADD COLUMN images TEXT NOT NULL DEFAULT '[]'");
+  }
+  const rows = db.prepare("SELECT id, image FROM products WHERE images IS NULL OR images = '' OR images = '[]'").all();
+  const update = db.prepare('UPDATE products SET images = ? WHERE id = ?');
+  const tx = db.transaction((items) => items.forEach((r) => update.run(JSON.stringify([r.image]), r.id)));
+  tx(rows);
+})();
+
 // Track WhatsApp confirmation before an order can be confirmed or fulfilled.
 (function migrateOrderWhatsapp() {
   const cols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
@@ -167,10 +181,13 @@ function seedProducts() {
   if (count > 0) return 0;
   const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'products.json'), 'utf8'));
   const insert = db.prepare(`
-    INSERT INTO products(id,name_en,name_ar,description_en,description_ar,price,compare_at,category,image,stock,featured,latest,sold)
-    VALUES(@id,@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@stock,@featured,@latest,@sold)
+    INSERT INTO products(id,name_en,name_ar,description_en,description_ar,price,compare_at,category,image,images,stock,featured,latest,sold)
+    VALUES(@id,@name_en,@name_ar,@description_en,@description_ar,@price,@compare_at,@category,@image,@images,@stock,@featured,@latest,@sold)
   `);
-  const tx = db.transaction((rows) => rows.forEach((r) => insert.run(r)));
+  const tx = db.transaction((rows) => rows.forEach((r) => insert.run({
+    ...r,
+    images: JSON.stringify(Array.isArray(r.images) && r.images.length ? r.images : [r.image]),
+  })));
   tx(seed);
   return seed.length;
 }
