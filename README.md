@@ -203,6 +203,30 @@ manually.
 The filter at the top narrows the list by status. Totals exclude delivery,
 which is agreed with the customer separately.
 
+### Homepage Offer tab
+
+Controls the highlighted offer section on the home page (`index.html`).
+
+- **Show this offer on the homepage** — untick to hide the section completely.
+- **Prefill from a product** — choose a product to copy its English/Arabic
+  names and descriptions, image and link into the offer fields; review the
+  result before saving.
+- **Offer image** — paste an existing path such as `images/exclusive2.png`, or
+  upload a file with the same size and file-type checks as product uploads. A
+  live preview updates as you edit.
+- **Product link** — pick a catalogue product from the dropdown, or enter a
+  custom URL (a safe relative path or `http(s)` address) in the field below.
+- **Kicker, Title, Description, Button label** and **Image alt text** — fill in
+  both English and Arabic. Titles and button labels are required; empty alt
+  text falls back to the title.
+- **Save** publishes the change immediately. The storefront fetches
+  `/api/offer` and renders the matching language; switching
+  `English / العربية` reloads the offer in that language.
+
+New databases seed the section with the Goldina Hairpin content. Existing
+databases receive the defaults only for missing offer settings, so admin edits
+are preserved.
+
 ### Settings tab
 
 - **WhatsApp number** — digits only, including country code (9–15 digits). This
@@ -227,6 +251,8 @@ gets a real address.
 
 - Review the catalogue: prices, descriptions, photos and `Featured` / `Latest`
   flags.
+- Review the homepage offer in **Admin → Homepage Offer**, especially if a
+  linked product is changing.
 - Check that the WhatsApp number in **Admin → Settings** is still correct.
 - Confirm that backups are running (see below).
 - Run `npm test` if you changed code.
@@ -306,8 +332,10 @@ This deletes all orders, users and settings. Back up first.
 does **not** update an existing shop — use the admin panel for live changes.
 It is the reference for a fresh install or a reset.
 
-On startup, `db.js` also creates the `favorites` table if it is missing and
-removes legacy `rating` / `reviews` columns from existing product tables.
+On startup, `db.js` also creates the `favorites` table if it is missing,
+removes legacy `rating` / `reviews` columns from existing product tables, and
+seeds missing homepage offer settings with the Goldina Hairpin defaults without
+overwriting existing values.
 
 ---
 
@@ -318,10 +346,10 @@ npm test
 ```
 
 The test suite starts the server on port `3199` with a temporary SQLite
-database, runs 149 checks covering the catalogue, auth, favorites, OAuth
+database, runs 169 checks covering the catalogue, auth, favorites, OAuth
 provider configuration, cart, checkout, order stock handling, admin CRUD,
-uploads, settings and i18n symmetry, then removes the temporary database. It
-does not touch your production database.
+homepage offer, uploads, settings and i18n symmetry, then removes the temporary
+database. It does not touch your production database.
 
 Useful health check for monitoring:
 
@@ -342,6 +370,7 @@ curl http://127.0.0.1:3000/api/health
 | Static page content | the relevant `.html` file (`about.html`, `contact.html`, etc.) |
 | Product catalogue | admin panel (or `data/products.json` for a fresh install) |
 | Shop name / WhatsApp | admin panel → Settings |
+| Homepage offer | admin panel → Homepage Offer |
 | Contact email | `contact.html` (`mailto:` link) |
 | Logo and static images | `images/` |
 
@@ -477,7 +506,7 @@ js/checkout.js          Checkout form
 js/confirmation.js      Confirmation page
 js/account.js           Account and order history
 js/favorites.js         Saved favorites page
-js/admin.js             Admin products / orders / settings
+js/admin.js             Admin products / orders / homepage offer / settings
 js/contact.js           Contact page WhatsApp link
 test/e2e.js             End-to-end test suite (`npm test`)
 images/                 Logos, static photos, category images

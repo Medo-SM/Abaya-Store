@@ -125,6 +125,27 @@ function setSetting(key, value) {
 setSetting('whatsapp_number', getSetting('whatsapp_number', process.env.WHATSAPP_NUMBER || '967700000000'));
 setSetting('shop_name', getSetting('shop_name', 'Abaya Store'));
 
+// Homepage offer defaults. Individual settings let existing databases pick up
+// the offer content without overwriting anything an admin has already edited.
+const DEFAULT_OFFER = {
+  offer_enabled: '1',
+  offer_image: 'images/exclusive2.png',
+  offer_link: 'product-details.html?id=8',
+  offer_kicker_en: 'Exclusively on Abaya Store',
+  offer_kicker_ar: 'متوفر حصرياً في متجر العبايات',
+  offer_title_en: 'Goldenia Hairpin',
+  offer_title_ar: 'دبوس شعر جولدنيا',
+  offer_desc_en: 'A sculpted gold-tone hairpin with a floral filigree head, made to finish an updo for evenings and celebrations.',
+  offer_desc_ar: 'دبوس شعر ذهبي منحوت برأس مزخرف بتفاصيل زهرية، يضيف لمسة أنيقة لتسريحة الشعر في المناسبات والأمسيات.',
+  offer_cta_en: 'View the hairpin',
+  offer_cta_ar: 'شاهدي الدبوس',
+  offer_alt_en: 'Goldenia gold-tone hairpin with a floral filigree head',
+  offer_alt_ar: 'دبوس شعر جولدنيا الذهبي برأس مزخرف بتفاصيل زهرية',
+};
+Object.keys(DEFAULT_OFFER).forEach((key) => {
+  if (getSetting(key, null) === null) setSetting(key, DEFAULT_OFFER[key]);
+});
+
 // Seed products from data/products.json when the table is empty
 function seedProducts() {
   const count = db.prepare('SELECT COUNT(*) AS c FROM products').get().c;
@@ -152,4 +173,4 @@ function seedAdmin() {
   return true;
 }
 
-module.exports = { db, getSetting, setSetting, seedProducts, seedAdmin, dbPath };
+module.exports = { db, getSetting, setSetting, seedProducts, seedAdmin, dbPath, DEFAULT_OFFER };

@@ -192,6 +192,10 @@ async function testI18n() {
       accountHtml.includes('id="social-auth"') && accountHtml.includes('id="social-google"') && accountHtml.includes('id="social-apple"'));
     check('stylesheet includes social buttons and mobile favorite bottom sheet',
       cssText.includes('.btn-social') && cssText.includes('favorite-dialog-sheet-in') && cssText.includes('inset: auto 0 0 0'));
+    check('home page offer section is managed by the API rather than data-i18n',
+      home.includes('id="home-offer"') && home.includes('id="offer-image"') && !/data-i18n(?:-[a-z]+)?="offer_/.test(home));
+    check('stylesheet includes admin offer editor and preview styles',
+      cssText.includes('.admin-offer-layout') && cssText.includes('.offer-preview-card'));
 
     // --- security & hardening ---
     const homeRes = await fetch(BASE + '/');
@@ -449,6 +453,104 @@ async function testI18n() {
     check('admin sets WhatsApp number', r.data.whatsapp_number === '967770111222');
     r = await guest.fetch('/api/settings');
     check('public settings reflect new number, no longer placeholder', r.data.whatsapp_number === '967770111222' && r.data.whatsapp_placeholder === false, JSON.stringify(r.data));
+
+    // homepage offer (admin-managed)
+    r = await guest.fetch('/api/offer?lang=en');
+    check('public offer returns seeded hairpin in English',
+      r.status === 200 && r.data.enabled === true && r.data.offer &&
+      r.data.offer.title === 'Goldenia Hairpin' &&
+      r.data.offer.kicker === 'Exclusively on Abaya Store' &&
+      r.data.offer.image === 'images/exclusive2.png' &&
+      r.data.offer.link === 'product-details.html?id=8' &&
+      r.data.offer.cta === 'View the hairpin' &&
+      r.data.offer.alt.includes('hairpin'), JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=ar');
+    check('public offer returns seeded Arabic hairpin content',
+      r.status === 200 && r.data.enabled === true && r.data.offer &&
+      r.data.offer.title === 'دبوس شعر جولدنيا' &&
+      r.data.offer.cta === 'شاهدي الدبوس' &&
+      /[\u0600-\u06FF]/.test(r.data.offer.description) &&
+      /[\u0600-\u06FF]/.test(r.data.offer.alt), JSON.stringify(r.data));
+    r = await anon.fetch('/api/admin/offer');
+    check('anonymous admin offer fetch rejected (401)', r.status === 401);
+    r = await user.fetch('/api/admin/offer');
+    check('non-admin admin offer fetch rejected (403)', r.status === 403);
+    r = await admin.fetch('/api/admin/offer');
+    check('admin reads full offer settings in both languages',
+      r.status === 200 && r.data.offer.enabled === true &&
+      r.data.offer.title_en === 'Goldenia Hairpin' &&
+      r.data.offer.title_ar === 'دبوس شعر جولدنيا' &&
+      r.data.offer.kicker_en === 'Exclusively on Abaya Store' &&
+      /[\u0600-\u06FF]/.test(r.data.offer.kicker_ar), JSON.stringify(r.data));
+    const offerBase = r.data.offer;
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...offerBase, title_en: '', title_ar: ' ' } });
+    check('offer update requires both titles', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...offerBase, image: 'images/../server.js' } });
+    check('offer update rejects invalid image path', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...offerBase, link: 'javascript:alert(1)' } });
+    check('offer update rejects unsafe links', r.status === 400, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...offerBase, link: 'product-details.html?id=9999' } });
+    check('offer update rejects a link to a missing product', r.status === 400, JSON.stringify(r.data));
+    const updatedOffer = {
+      ...offerBase,
+      enabled: true,
+      image: uploadedImage,
+      link: 'product-details.html?id=2',
+      kicker_en: 'New season pick',
+      kicker_ar: 'اختيار الموسم الجديد',
+      title_en: 'Test Offer',
+      title_ar: 'عرض تجريبي',
+      desc_en: 'English description',
+      desc_ar: 'وصف عربي',
+      cta_en: 'Shop now',
+      cta_ar: 'تسوّقي الآن',
+      alt_en: 'Alt EN',
+      alt_ar: 'Alt AR',
+    };
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: updatedOffer });
+    check('admin updates homepage offer content',
+      r.status === 200 && r.data.offer.title_en === 'Test Offer' &&
+      r.data.offer.link === 'product-details.html?id=2' &&
+      r.data.offer.image === uploadedImage && r.data.offer.enabled === true, JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=en');
+    check('public offer reflects updated English content',
+      r.status === 200 && r.data.enabled === true &&
+      r.data.offer.title === 'Test Offer' &&
+      r.data.offer.kicker === 'New season pick' &&
+      r.data.offer.description === 'English description' &&
+      r.data.offer.cta === 'Shop now' &&
+      r.data.offer.image === uploadedImage &&
+      r.data.offer.alt === 'Alt EN' &&
+      r.data.offer.link === 'product-details.html?id=2', JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=ar');
+    check('public offer reflects updated Arabic content',
+      r.status === 200 && r.data.offer.title === 'عرض تجريبي' &&
+      r.data.offer.kicker === 'اختيار الموسم الجديد' &&
+      r.data.offer.description === 'وصف عربي' &&
+      r.data.offer.cta === 'تسوّقي الآن' &&
+      r.data.offer.alt === 'Alt AR' &&
+      r.data.offer.link === 'product-details.html?id=2', JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', {
+      method: 'PUT',
+      body: { ...updatedOffer, link: '/product.html?category=classic#top', alt_en: '', alt_ar: '' },
+    });
+    check('offer accepts a safe custom link and stores empty alt text',
+      r.status === 200 && r.data.offer.link === '/product.html?category=classic#top' && r.data.offer.alt_en === '', JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=en');
+    check('public offer falls back to the title when alt text is empty',
+      r.status === 200 && r.data.offer.alt === 'Test Offer', JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...updatedOffer, link: '/product.html?category=classic#top', enabled: false } });
+    check('admin can hide the homepage offer',
+      r.status === 200 && r.data.offer.enabled === false, JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=en');
+    check('disabled offer is hidden from the public API',
+      r.status === 200 && r.data.enabled === false && r.data.offer === null, JSON.stringify(r.data));
+    r = await admin.fetch('/api/admin/offer', { method: 'PUT', body: { ...updatedOffer, link: '/product.html?category=classic#top', enabled: true } });
+    check('admin can re-enable the homepage offer',
+      r.status === 200 && r.data.offer.enabled === true, JSON.stringify(r.data));
+    r = await guest.fetch('/api/offer?lang=ar');
+    check('re-enabled offer is public again with localized content',
+      r.status === 200 && r.data.enabled === true && r.data.offer && r.data.offer.title === 'عرض تجريبي', JSON.stringify(r.data));
 
     // --- auth rate limit last (shares IP with earlier logins) ---
     const rl = new Jar();

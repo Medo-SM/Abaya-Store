@@ -4,7 +4,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const fs = require('fs');
-const { db, getSetting, setSetting, seedProducts, seedAdmin } = require('./db');
+const { db, getSetting, setSetting, seedProducts, seedAdmin, DEFAULT_OFFER } = require('./db');
 seedProducts();
 seedAdmin();
 
@@ -311,6 +311,93 @@ app.get('/api/settings', (req, res) => {
     whatsapp_placeholder: ((getSetting('whatsapp_number', '') || '').replace(/\D/g, '') === '967700000000'),
     shop_name: getSetting('shop_name', 'Abaya Store'),
     currency: 'YER',
+  });
+});
+
+// --- homepage offer ---------------------------------------------------------
+function offerSettings() {
+  const read = (key) => getSetting(key, DEFAULT_OFFER[key]);
+  return {
+    enabled: read('offer_enabled') !== '0',
+    image: read('offer_image'),
+    link: read('offer_link'),
+    kicker_en: read('offer_kicker_en'),
+    kicker_ar: read('offer_kicker_ar'),
+    title_en: read('offer_title_en'),
+    title_ar: read('offer_title_ar'),
+    desc_en: read('offer_desc_en'),
+    desc_ar: read('offer_desc_ar'),
+    cta_en: read('offer_cta_en'),
+    cta_ar: read('offer_cta_ar'),
+    alt_en: read('offer_alt_en'),
+    alt_ar: read('offer_alt_ar'),
+  };
+}
+
+function validateOfferLink(raw) {
+  const link = cleanText(raw, 500);
+  if (!link) return { error: 'Offer link is required' };
+  if (/[\u0000-\u001f\u007f\\]/.test(link) || /\s/.test(link)) return { error: 'Offer link is not valid' };
+  let url;
+  try {
+    url = new URL(link, 'http://localhost');
+  } catch (e) {
+    return { error: 'Offer link is not valid' };
+  }
+  const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(link);
+  if (isAbsolute) {
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return { error: 'Offer link must be a web address' };
+  } else if (url.origin !== 'http://localhost') {
+    return { error: 'Offer link must be a web address' };
+  }
+  if (!isAbsolute && url.pathname === '/product-details.html') {
+    const id = intId(url.searchParams.get('id'));
+    if (!id || !db.prepare('SELECT id FROM products WHERE id = ?').get(id)) {
+      return { error: 'Offer link must point to an existing product' };
+    }
+  }
+  return { value: link };
+}
+
+function validateOffer(body, existing) {
+  const p = { ...(existing || {}), ...(body || {}) };
+  const rawEnabled = body && body.enabled !== undefined ? body.enabled : existing ? existing.enabled : true;
+  const enabled = rawEnabled === true || rawEnabled === 1 || rawEnabled === '1' || rawEnabled === 'true' || rawEnabled === 'on';
+  const image = cleanText(p.image, 500);
+  if (!image || image.includes('..') || !/^(images\/[A-Za-z0-9_./-]+|https?:\/\/[^\s"'<>]+)$/.test(image)) {
+    return { error: 'A valid offer image is required' };
+  }
+  const link = validateOfferLink(p.link);
+  if (link.error) return link;
+  const value = {
+    enabled, image, link: link.value,
+    kicker_en: cleanText(p.kicker_en, 120), kicker_ar: cleanText(p.kicker_ar, 120),
+    title_en: cleanText(p.title_en, 120), title_ar: cleanText(p.title_ar, 120),
+    desc_en: cleanText(p.desc_en, 1200), desc_ar: cleanText(p.desc_ar, 1200),
+    cta_en: cleanText(p.cta_en, 80), cta_ar: cleanText(p.cta_ar, 80),
+    alt_en: cleanText(p.alt_en, 240), alt_ar: cleanText(p.alt_ar, 240),
+  };
+  if (!value.title_en || !value.title_ar) return { error: 'English and Arabic titles are required' };
+  if (!value.cta_en || !value.cta_ar) return { error: 'English and Arabic button labels are required' };
+  return { value };
+}
+
+app.get('/api/offer', (req, res) => {
+  const offer = offerSettings();
+  if (!offer.enabled) return res.json({ enabled: false, offer: null });
+  const ar = langOf(req) === 'ar';
+  const title = ar ? offer.title_ar : offer.title_en;
+  res.json({
+    enabled: true,
+    offer: {
+      image: offer.image,
+      link: offer.link,
+      kicker: ar ? offer.kicker_ar : offer.kicker_en,
+      title,
+      description: ar ? offer.desc_ar : offer.desc_en,
+      cta: ar ? offer.cta_ar : offer.cta_en,
+      alt: (ar ? offer.alt_ar : offer.alt_en) || title,
+    },
   });
 });
 
@@ -1042,6 +1129,22 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     whatsapp_number: getSetting('whatsapp_number', ''),
     shop_name: getSetting('shop_name', 'Abaya Store'),
   });
+});
+
+app.get('/api/admin/offer', requireAdmin, (req, res) => {
+  res.json({ offer: offerSettings() });
+});
+
+app.put('/api/admin/offer', requireAdmin, (req, res) => {
+  const { value, error } = validateOffer(req.body, offerSettings());
+  if (error) return res.status(400).json({ error });
+  const save = db.transaction(() => {
+    setSetting('offer_enabled', value.enabled ? '1' : '0');
+    ['image', 'link', 'kicker_en', 'kicker_ar', 'title_en', 'title_ar', 'desc_en', 'desc_ar', 'cta_en', 'cta_ar', 'alt_en', 'alt_ar']
+      .forEach((key) => setSetting('offer_' + key, value[key]));
+  });
+  save();
+  res.json({ offer: offerSettings() });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

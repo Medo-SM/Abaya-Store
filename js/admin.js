@@ -1,8 +1,8 @@
-// Admin panel: products CRUD, orders with status, settings (WhatsApp number).
+// Admin panel: products CRUD, orders with status, homepage offer, settings.
 (function () {
   var STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
   var CATS = ['classic', 'embroidered', 'belted', 'wrap'];
-  var TABS = ['products', 'orders', 'settings'];
+  var TABS = ['products', 'orders', 'offer', 'settings'];
   var root = null;
   var ready = false;
   var activeTab = 'products';
@@ -52,11 +52,13 @@
       '<div class="admin-tabs" role="tablist" aria-label="' + Store.esc(I18N.t('admin_title')) + '">' +
         '<button type="button" role="tab" id="admin-tab-products" class="admin-tab" data-tab="products" aria-controls="tab-products">' + I18N.t('admin_products') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-orders" class="admin-tab" data-tab="orders" aria-controls="tab-orders">' + I18N.t('admin_orders') + '</button>' +
+        '<button type="button" role="tab" id="admin-tab-offer" class="admin-tab" data-tab="offer" aria-controls="tab-offer">' + I18N.t('admin_offer') + '</button>' +
         '<button type="button" role="tab" id="admin-tab-settings" class="admin-tab" data-tab="settings" aria-controls="tab-settings">' + I18N.t('admin_settings') + '</button>' +
       '</div>' +
       '<div class="admin-panels">' +
         '<section id="tab-products" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-products"></section>' +
         '<section id="tab-orders" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-orders" hidden></section>' +
+        '<section id="tab-offer" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-offer" hidden></section>' +
         '<section id="tab-settings" class="admin-panel" role="tabpanel" aria-labelledby="admin-tab-settings" hidden></section>' +
       '</div>';
     root.querySelectorAll('.admin-tab').forEach(function (btn, idx) {
@@ -73,6 +75,7 @@
     setActiveTab(activeTab);
     loadProducts();
     loadOrders();
+    loadOffer();
     loadSettings();
   }
 
@@ -322,6 +325,233 @@
         });
       });
     }).catch(function (e) { if (box) box.innerHTML = '<p class="form-error">' + Store.esc(e.message) + '</p>'; });
+  }
+
+  // ---- homepage offer ----
+  function offerProductLink(p) {
+    return 'product-details.html?id=' + p.id;
+  }
+
+  function loadOffer() {
+    var box = document.getElementById('tab-offer');
+    if (!box) return;
+    Promise.all([
+      Store.api('/api/admin/offer'),
+      Store.api('/api/products?perPage=48&lang=en'),
+    ]).then(function (results) {
+      var o = results[0].offer || {};
+      var products = results[1].products || [];
+      var link = o.link || '';
+      var linkOptions = products.map(function (p) {
+        var href = offerProductLink(p);
+        return '<option value="' + Store.esc(href) + '"' + (link === href ? ' selected' : '') + '>#' + p.id + ' — ' + Store.esc(p.name_en) + '</option>';
+      }).join('');
+      var prefillOptions = '<option value="">' + I18N.t('admin_offer_prefill_none') + '</option>' + products.map(function (p) {
+        return '<option value="' + p.id + '">#' + p.id + ' — ' + Store.esc(p.name_en) + '</option>';
+      }).join('');
+      box.innerHTML =
+        panelHead('admin_offer', 'admin_offer_desc') +
+        '<form id="offer-form" class="admin-form admin-form-card" novalidate>' +
+          '<div class="admin-offer-layout">' +
+            '<div class="admin-offer-fields">' +
+              '<div class="admin-checks">' +
+                '<label class="check-label" for="offer-enabled"><input id="offer-enabled" type="checkbox" name="enabled"' + (o.enabled ? ' checked' : '') + '><span>' + I18N.t('admin_offer_enabled_label') + '</span></label>' +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-prefill', 'admin_offer_prefill', '<select id="offer-prefill">' + prefillOptions + '</select>') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-image', 'admin_offer_image', '<input id="offer-image" name="image" required value="' + Store.esc(o.image || '') + '">') +
+                field('offer-upload', 'admin_upload_image', '<input id="offer-upload" type="file" accept="image/jpeg,image/png,image/gif,image/webp">') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-link-product', 'admin_offer_link_product', '<select id="offer-link-product"><option value="">' + I18N.t('admin_offer_custom_option') + '</option>' + linkOptions + '</select>') +
+                field('offer-link', 'admin_offer_custom_link', '<input id="offer-link" name="link" required value="' + Store.esc(link) + '">') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-kicker-en', 'admin_offer_kicker_en', '<input id="offer-kicker-en" name="kicker_en" value="' + Store.esc(o.kicker_en || '') + '">') +
+                field('offer-kicker-ar', 'admin_offer_kicker_ar', '<input id="offer-kicker-ar" name="kicker_ar" dir="rtl" lang="ar" value="' + Store.esc(o.kicker_ar || '') + '">') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-title-en', 'admin_offer_title_en', '<input id="offer-title-en" name="title_en" required value="' + Store.esc(o.title_en || '') + '">') +
+                field('offer-title-ar', 'admin_offer_title_ar', '<input id="offer-title-ar" name="title_ar" dir="rtl" lang="ar" required value="' + Store.esc(o.title_ar || '') + '">') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-desc-en', 'admin_offer_desc_en', '<textarea id="offer-desc-en" name="desc_en" rows="3">' + Store.esc(o.desc_en || '') + '</textarea>') +
+                field('offer-desc-ar', 'admin_offer_desc_ar', '<textarea id="offer-desc-ar" name="desc_ar" dir="rtl" lang="ar" rows="3">' + Store.esc(o.desc_ar || '') + '</textarea>') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-cta-en', 'admin_offer_cta_en', '<input id="offer-cta-en" name="cta_en" required value="' + Store.esc(o.cta_en || '') + '">') +
+                field('offer-cta-ar', 'admin_offer_cta_ar', '<input id="offer-cta-ar" name="cta_ar" dir="rtl" lang="ar" required value="' + Store.esc(o.cta_ar || '') + '">') +
+              '</div>' +
+              '<div class="form-row">' +
+                field('offer-alt-en', 'admin_offer_alt_en', '<input id="offer-alt-en" name="alt_en" value="' + Store.esc(o.alt_en || '') + '">') +
+                field('offer-alt-ar', 'admin_offer_alt_ar', '<input id="offer-alt-ar" name="alt_ar" dir="rtl" lang="ar" value="' + Store.esc(o.alt_ar || '') + '">') +
+              '</div>' +
+              '<div class="admin-form-actions">' +
+                '<button type="submit" class="btn">' + I18N.t('admin_save') + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<aside class="admin-offer-preview" aria-labelledby="offer-preview-label">' +
+              '<div class="admin-offer-preview-head">' +
+                '<p class="admin-offer-preview-label" id="offer-preview-label">' + I18N.t('admin_offer_preview') + '</p>' +
+                '<span class="admin-offer-preview-state" id="offer-preview-state" hidden>' + I18N.t('admin_offer_preview_hidden') + '</span>' +
+              '</div>' +
+              '<div class="offer-preview-card" id="offer-preview-card">' +
+                '<div class="offer-preview-media"><img id="offer-preview-img" src="' + Store.esc(o.image || '') + '" alt=""></div>' +
+                '<div class="offer-preview-copy">' +
+                  '<p class="offer-preview-kicker" id="offer-preview-kicker"></p>' +
+                  '<h3 class="offer-preview-title" id="offer-preview-title"></h3>' +
+                  '<p class="offer-preview-desc" id="offer-preview-desc"></p>' +
+                  '<span class="offer-preview-cta" id="offer-preview-cta"></span>' +
+                '</div>' +
+              '</div>' +
+            '</aside>' +
+          '</div>' +
+        '</form>';
+
+      var form = document.getElementById('offer-form');
+      var linkSelect = document.getElementById('offer-link-product');
+      var linkInput = document.getElementById('offer-link');
+      var stateEl = document.getElementById('offer-preview-state');
+      var previewCard = document.getElementById('offer-preview-card');
+      var previewImg = document.getElementById('offer-preview-img');
+      var previewKicker = document.getElementById('offer-preview-kicker');
+      var previewTitle = document.getElementById('offer-preview-title');
+      var previewDesc = document.getElementById('offer-preview-desc');
+      var previewCta = document.getElementById('offer-preview-cta');
+
+      function val(name) {
+        var el = form.elements[name];
+        return el ? el.value.trim() : '';
+      }
+      function syncLinkSelect() {
+        var current = val('link');
+        var matched = false;
+        for (var i = 0; i < linkSelect.options.length; i++) {
+          if (linkSelect.options[i].value && linkSelect.options[i].value === current) { matched = true; break; }
+        }
+        linkSelect.value = matched ? current : '';
+      }
+      function updatePreview() {
+        var ar = I18N.getLang() === 'ar';
+        var suffix = ar ? '_ar' : '_en';
+        var kicker = val('kicker' + suffix);
+        var title = val('title' + suffix) || val('title' + (ar ? '_en' : '_ar'));
+        var desc = val('desc' + suffix);
+        var cta = val('cta' + suffix);
+        var alt = val('alt' + suffix) || title;
+        var image = val('image');
+        previewCard.setAttribute('lang', ar ? 'ar' : 'en');
+        previewCard.setAttribute('dir', ar ? 'rtl' : 'ltr');
+        if (image) previewImg.src = image; else previewImg.removeAttribute('src');
+        previewImg.alt = alt;
+        previewKicker.textContent = kicker;
+        previewKicker.hidden = !kicker;
+        previewTitle.textContent = title || '—';
+        previewDesc.textContent = desc;
+        previewDesc.hidden = !desc;
+        previewCta.textContent = cta;
+        previewCta.hidden = !cta;
+        var enabled = form.querySelector('[name="enabled"]').checked;
+        stateEl.hidden = enabled;
+        previewCard.classList.toggle('is-hidden', !enabled);
+      }
+
+      form.addEventListener('input', updatePreview);
+      form.addEventListener('change', updatePreview);
+      linkSelect.addEventListener('change', function () {
+        if (linkSelect.value) {
+          linkInput.value = linkSelect.value;
+          updatePreview();
+        } else {
+          linkInput.focus();
+        }
+      });
+      linkInput.addEventListener('input', syncLinkSelect);
+
+      var prefill = document.getElementById('offer-prefill');
+      prefill.addEventListener('change', function () {
+        var id = parseInt(prefill.value, 10);
+        if (!id) return;
+        var p = products.find(function (item) { return item.id === id; });
+        if (!p) return;
+        var setField = function (name, value) {
+          var el = form.elements[name];
+          if (el) el.value = value || '';
+        };
+        setField('title_en', p.name_en);
+        setField('title_ar', p.name_ar);
+        setField('desc_en', p.description_en);
+        setField('desc_ar', p.description_ar);
+        setField('alt_en', p.name_en);
+        setField('alt_ar', p.name_ar);
+        setField('image', p.image);
+        setField('link', offerProductLink(p));
+        syncLinkSelect();
+        updatePreview();
+        prefill.value = '';
+        msg(I18N.t('admin_offer_prefilled'), true);
+      });
+
+      var upload = document.getElementById('offer-upload');
+      upload.addEventListener('change', function () {
+        if (!upload.files[0]) return;
+        var fd = new FormData();
+        fd.append('image', upload.files[0]);
+        msg(I18N.t('admin_uploading'), true);
+        fetch('/api/admin/upload', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return { ok: res.ok, d: d }; }); })
+          .then(function (res) {
+            if (res.ok && res.d.image) {
+              form.elements.image.value = res.d.image;
+              updatePreview();
+              msg('');
+            } else {
+              msg(res.d.error || I18N.t('error_generic'));
+            }
+            upload.value = '';
+          })
+          .catch(function () {
+            msg(I18N.t('error_generic'));
+            upload.value = '';
+          });
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var body = {
+          enabled: !!form.querySelector('[name="enabled"]').checked,
+          image: val('image'),
+          link: val('link'),
+          kicker_en: val('kicker_en'),
+          kicker_ar: val('kicker_ar'),
+          title_en: val('title_en'),
+          title_ar: val('title_ar'),
+          desc_en: val('desc_en'),
+          desc_ar: val('desc_ar'),
+          cta_en: val('cta_en'),
+          cta_ar: val('cta_ar'),
+          alt_en: val('alt_en'),
+          alt_ar: val('alt_ar'),
+        };
+        var submit = form.querySelector('button[type="submit"]');
+        if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); }
+        Store.api('/api/admin/offer', { method: 'PUT', body: body })
+          .then(function () {
+            if (submit) { submit.disabled = false; submit.removeAttribute('aria-busy'); }
+            msg(I18N.t('admin_saved'), true);
+          })
+          .catch(function (err) {
+            if (submit) { submit.disabled = false; submit.removeAttribute('aria-busy'); }
+            msg(err.message);
+          });
+      });
+
+      updatePreview();
+    }).catch(function (e) {
+      if (box) box.innerHTML = '<p class="form-error">' + Store.esc(e.message) + '</p>';
+    });
   }
 
   // ---- settings ----
